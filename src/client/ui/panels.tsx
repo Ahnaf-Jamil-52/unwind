@@ -157,10 +157,11 @@ type ResultCardProps = {
   solve: SolveResponse;
   onShare: () => void;
   onCalm: () => void;
+  onBoard: () => void;
   shared: boolean;
 };
 
-export const ResultCard = ({ init, solve, onShare, onCalm, shared }: ResultCardProps) => {
+export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared }: ResultCardProps) => {
   const score = solve.score;
   const total = useCountUp(score?.total ?? 0);
   const countdown = useCountdown(init.tomorrow.startsAt);
@@ -216,15 +217,21 @@ export const ResultCard = ({ init, solve, onShare, onCalm, shared }: ResultCardP
 
       <div className="actions">
         {score && (
-          <button className="btn is-primary" onClick={onShare} disabled={shared}>
+          <button className="btn is-primary" onClick={onShare}>
             {shared ? 'Shared' : 'Share'}
           </button>
         )}
-        <button className="btn is-secondary" onClick={onCalm}>
-          Play again
+        <button className="btn is-secondary" onClick={onBoard}>
+          Leaderboard
         </button>
       </div>
-      <p className="meta is-center">Next knot in {countdown}</p>
+      <p className="meta is-center">
+        Next knot in {countdown}
+        <span aria-hidden="true">/</span>
+        <button className="btn is-text is-inline-meta" onClick={onCalm}>
+          Play again, untimed
+        </button>
+      </p>
     </div>
   );
 };

@@ -8,8 +8,9 @@ import { applyTheme, preferredTheme, prefersReducedMotion, THEMES, type ThemeNam
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
-import { GuessDot, SoundIcon, ThreadIcon } from './ui/icons';
-import { shareLine, withArticle } from './ui/format';
+import { BoardIcon, GuessDot, SoundIcon, ThreadIcon } from './ui/icons';
+import { LeaderboardSheet, ShareSheet } from './ui/social';
+import { withArticle } from './ui/format';
 import { GuessSheet, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
 
 type Phase = 'intro' | 'play' | 'reveal' | 'result';
@@ -42,6 +43,8 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
   const [solve, setSolve] = useState<SolveResponse | null>(null);
   const [showAnswer, setShowAnswer] = useState(false);
   const [shared, setShared] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [boardOpen, setBoardOpen] = useState(false);
   const [songOver, setSongOver] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [patchOn, setPatchOn] = useState(false);
@@ -297,21 +300,22 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
     }
   };
 
-  const share = async () => {
-    if (!solve?.score) return;
-    const line = shareLine(knot.number, solve.score);
+  /** Post the spoiler-free result as a comment by the player. */
+  const postShare = async (): Promise<boolean> => {
     audio.tap();
     try {
       if (api.isMock) {
-        await navigator.clipboard?.writeText(line);
-        say('Result copied', 'good');
+        await new Promise((r) => setTimeout(r, 300));
+        say('Preview only: on Reddit this posts your comment', 'info');
       } else {
         await api.share(knot.id);
         say('Posted to the comments', 'good');
       }
       setShared(true);
+      return true;
     } catch {
-      say('Could not share right now', 'bad');
+      say('Could not post right now', 'bad');
+      return false;
     }
   };
 
@@ -389,6 +393,11 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
                 ))}
               </span>
             ) : null}
+            {phase !== 'play' && phase !== 'reveal' && (
+              <button className="icon-btn fade-swap" onClick={() => (audio.tap(), setBoardOpen(true))} aria-label="Leaderboard">
+                <BoardIcon />
+              </button>
+            )}
             <button className="icon-btn" onClick={toggleSound} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} aria-pressed={!muted}>
               <SoundIcon muted={muted} />
             </button>
@@ -413,7 +422,14 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
             </div>
           )}
           {phase === 'result' && solve && (
-            <ResultCard init={init} solve={solve} shared={shared} onShare={() => void share()} onCalm={() => void start('calm')} />
+            <ResultCard
+              init={init}
+              solve={solve}
+              shared={shared}
+              onShare={() => (audio.tap(), setShareOpen(true))}
+              onBoard={() => (audio.tap(), setBoardOpen(true))}
+              onCalm={() => void start('calm')}
+            />
           )}
           {phase === 'play' && !leaving && (
             <div className="play-controls">
@@ -449,6 +465,10 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
           onClose={() => setGuessOpen(false)}
         />
       )}
+      {shareOpen && solve?.score && (
+        <ShareSheet init={init} score={solve.score} isMock={api.isMock} onPost={postShare} onClose={() => setShareOpen(false)} say={say} />
+      )}
+      {boardOpen && <LeaderboardSheet api={api} init={init} onClose={() => setBoardOpen(false)} />}
       <Toast toast={toast} />
     </>
   );

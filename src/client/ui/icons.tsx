@@ -55,6 +55,13 @@ export const ThemeIcon = ({ size = 22, dark = false }: IconProps & { dark?: bool
   </svg>
 );
 
+/** Leaderboard: three plain bars. */
+export const BoardIcon = ({ size = 22 }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+    <path d="M6 19V12M12 19V6M18 19V10" />
+  </svg>
+);
+
 export const CloseIcon = ({ size = 20 }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
     <path d="M6 6l12 12M18 6L6 18" />

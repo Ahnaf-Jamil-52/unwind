@@ -148,6 +148,8 @@ export type LeaderEntry = {
   /** Today: moves. All time: days played. */
   moves: number;
   streak: number;
+  /** Reddit avatar (snoovatar) URL from reddit.getSnoovatarUrl; null when the player has none. */
+  avatarUrl: string | null;
   isMe: boolean;
   isFriend: boolean;
 };

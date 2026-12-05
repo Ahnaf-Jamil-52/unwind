@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { InitResponse, LeaderEntry, LeaderboardPeriod, LeaderboardResponse, LeaderboardScope, ScoreBreakdown } from '../../shared/api';
 import type { UnwindApi } from '../net/api';
 import { pct, shareLine } from './format';
-import { CloseIcon } from './icons';
+import { useState as useLocalState, type JSX } from 'react';
+import { CloseIcon, CommentIcon, CopyIcon, EyeOffIcon, GlobeIcon, LinkIcon, UserCheckIcon, UserIcon, UserPlusIcon, UsersIcon } from './icons';
 
 // ---------- Share ----------
 
@@ -68,7 +69,9 @@ export const ShareSheet = ({ init, score, isMock, onPost, onClose, say }: ShareS
           <CloseIcon />
         </button>
         <h2 id="share-title">Share your knot</h2>
-        <p className="body is-muted">Spoiler free. Nobody sees the picture.</p>
+        <p className="body is-muted with-icon">
+          <EyeOffIcon size={16} /> Spoiler free. Nobody sees the picture.
+        </p>
         <div className="share-card">
           <p className="meta">unwind No. {init.knot.number}</p>
           <p className="share-score">
@@ -91,13 +94,16 @@ export const ShareSheet = ({ init, score, isMock, onPost, onClose, say }: ShareS
               if (ok) setPosted(true);
             }}
           >
+            <CommentIcon />
             {posted ? 'Posted' : isMock ? 'Post as a comment (preview)' : 'Post as a comment'}
           </button>
           <div className="share-row">
             <button className="btn is-secondary" onClick={() => void copy(line, 'Result')}>
+              <CopyIcon />
               Copy result
             </button>
             <button className="btn is-secondary" onClick={() => void copy(link, 'Link')}>
+              <LinkIcon />
               Copy link
             </button>
           </div>
@@ -109,18 +115,29 @@ export const ShareSheet = ({ init, score, isMock, onPost, onClose, say }: ShareS
 
 // ---------- Leaderboard ----------
 
-const SCOPES: { key: LeaderboardScope; label: string }[] = [
-  { key: 'everyone', label: 'Everyone' },
-  { key: 'community', label: 'Community' },
-  { key: 'friends', label: 'Friends' },
+const SCOPES: { key: LeaderboardScope; label: string; Icon: (p: { size?: number }) => JSX.Element }[] = [
+  { key: 'everyone', label: 'Everyone', Icon: GlobeIcon },
+  { key: 'community', label: 'Community', Icon: UsersIcon },
+  { key: 'friends', label: 'Friends', Icon: UserIcon },
 ];
+
+/** Reddit avatar when the player has one; their initial otherwise (or if the image fails). */
+const Avatar = ({ e }: { e: LeaderEntry }) => {
+  const [failed, setFailed] = useLocalState(false);
+  if (e.avatarUrl && !failed) {
+    return <img className="lb-avatar is-img" src={e.avatarUrl} alt="" loading="lazy" onError={() => setFailed(true)} />;
+  }
+  return (
+    <span className="lb-avatar" aria-hidden="true">
+      {e.username.charAt(0).toUpperCase()}
+    </span>
+  );
+};
 
 const Row = ({ e, period, onToggle }: { e: LeaderEntry; period: LeaderboardPeriod; onToggle: (e: LeaderEntry) => void }) => (
   <li className={`lb-row ${e.isMe ? 'is-me' : ''} ${e.rank <= 3 ? 'is-top' : ''}`}>
     <span className="lb-rank">{e.rank}</span>
-    <span className="lb-avatar" aria-hidden="true">
-      {e.username.charAt(0).toUpperCase()}
-    </span>
+    <Avatar e={e} />
     <span className="lb-name">
       <b>{e.isMe ? 'You' : `u/${e.username}`}</b>
       <small>
@@ -132,14 +149,16 @@ const Row = ({ e, period, onToggle }: { e: LeaderEntry; period: LeaderboardPerio
       </small>
     </span>
     <span className="lb-score">{e.score.toLocaleString('en-US')}</span>
-    {!e.isMe && (
+    {e.isMe ? (
+      <span className="lb-friend-slot" aria-hidden="true" />
+    ) : (
       <button
         className={`lb-friend ${e.isFriend ? 'is-on' : ''}`}
         aria-label={e.isFriend ? `Remove u/${e.username} from friends` : `Add u/${e.username} as a friend`}
         aria-pressed={e.isFriend}
         onClick={() => onToggle(e)}
       >
-        {e.isFriend ? 'Friend' : 'Add'}
+        {e.isFriend ? <UserCheckIcon size={18} /> : <UserPlusIcon size={18} />}
       </button>
     )}
   </li>
@@ -196,6 +215,7 @@ export const LeaderboardSheet = ({ api, init, onClose }: LeaderboardSheetProps) 
         <div className="seg" role="tablist" aria-label="Who">
           {SCOPES.map((s) => (
             <button key={s.key} role="tab" aria-selected={scope === s.key} className={scope === s.key ? 'is-on' : ''} onClick={() => setScope(s.key)}>
+              <s.Icon size={16} />
               {s.label}
             </button>
           ))}

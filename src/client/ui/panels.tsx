@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { InitResponse, SolveResponse } from '../../shared/api';
 import { formatDate, pct, withArticle } from './format';
-import { CloseIcon, GuessDot } from './icons';
+import { BoardIcon, CalendarIcon, ClockIcon, CloseIcon, GuessDot, PlayIcon, RefreshIcon, ShareIcon, UserIcon } from './icons';
 
 
 // ---------- Start card ----------
@@ -19,7 +19,12 @@ export const StartCard = ({ init, onStart, busy, leaving = false }: StartCardPro
   return (
     <div className={`surface start-card ${leaving ? 'is-leaving' : ''}`} role="region" aria-labelledby="start-title">
       <p className="meta">
-        {formatDate(knot.date)} <span aria-hidden="true">/</span> by u/{knot.creator}
+        <span className="with-icon">
+          <CalendarIcon size={15} /> {formatDate(knot.date)}
+        </span>
+        <span className="with-icon">
+          <UserIcon size={15} /> u/{knot.creator}
+        </span>
       </p>
       <h1 className="title" id="start-title">
         Knot No. {knot.number}
@@ -28,6 +33,7 @@ export const StartCard = ({ init, onStart, busy, leaving = false }: StartCardPro
         <>
           <p className="body">You scored {attempt.score.total} today.</p>
           <button className="btn is-primary is-wide" disabled={busy} onClick={() => onStart('calm')}>
+            <RefreshIcon />
             Play again, untimed
           </button>
         </>
@@ -35,9 +41,11 @@ export const StartCard = ({ init, onStart, busy, leaving = false }: StartCardPro
         <>
           <p className="body">Untangle the threads. Guess the picture early for more points.</p>
           <button className="btn is-primary is-wide" disabled={busy} onClick={() => onStart('ranked')}>
+            <PlayIcon />
             Start
           </button>
           <button className="btn is-text" disabled={busy} onClick={() => onStart('calm')}>
+            <ClockIcon size={16} />
             Play without a timer
           </button>
         </>
@@ -218,17 +226,22 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared }: Re
       <div className="actions">
         {score && (
           <button className="btn is-primary" onClick={onShare}>
+            <ShareIcon size={18} />
             {shared ? 'Shared' : 'Share'}
           </button>
         )}
         <button className="btn is-secondary" onClick={onBoard}>
+          <BoardIcon size={18} />
           Leaderboard
         </button>
       </div>
       <p className="meta is-center">
-        Next knot in {countdown}
+        <span className="with-icon">
+          <ClockIcon size={15} /> Next knot in {countdown}
+        </span>
         <span aria-hidden="true">/</span>
         <button className="btn is-text is-inline-meta" onClick={onCalm}>
+          <RefreshIcon size={15} />
           Play again, untimed
         </button>
       </p>

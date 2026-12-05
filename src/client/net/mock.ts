@@ -298,7 +298,20 @@ export const createMockApi = (): UnwindApi => {
         req.scope === 'everyone' ? true : req.scope === 'community' ? COMMUNITY.has(row.username) || row.username === 'you' : friends.has(row.username) || row.username === 'you',
       );
       filtered.sort((a, b) => b.score - a.score);
-      const entries: LeaderEntry[] = filtered.map((row, i) => ({ ...row, rank: i + 1, isMe: row.username === 'you', isFriend: friends.has(row.username) }));
+      // Preview: Reddit's default avatar images; the real server uses reddit.getSnoovatarUrl().
+      const avatarFor = (name: string) => {
+        if (name.length % 5 === 0) return null; // some players have no avatar: initials fallback
+        let h = 0;
+        for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+        return `https://www.redditstatic.com/avatars/defaults/v2/avatar_default_${h % 8}.png`;
+      };
+      const entries: LeaderEntry[] = filtered.map((row, i) => ({
+        ...row,
+        rank: i + 1,
+        avatarUrl: avatarFor(row.username),
+        isMe: row.username === 'you',
+        isFriend: friends.has(row.username),
+      }));
       const me = entries.find((e) => e.isMe) ?? null;
       const scale = req.scope === 'everyone' ? 48 : req.scope === 'community' ? 6 : 1;
       return delay({ entries: entries.slice(0, 20), me, total: req.scope === 'friends' ? entries.length : entries.length * scale, community: 'UnwindKnots' });

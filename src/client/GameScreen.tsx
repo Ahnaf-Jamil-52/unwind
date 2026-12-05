@@ -8,7 +8,7 @@ import { applyTheme, preferredTheme, prefersReducedMotion, THEMES, type ThemeNam
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
-import { BoardIcon, GuessDot, SoundIcon, ThreadIcon } from './ui/icons';
+import { BoardIcon, ClockIcon, GuessDot, NeedleIcon, SoundIcon, ThreadIcon } from './ui/icons';
 import { LeaderboardSheet, ShareSheet } from './ui/social';
 import { withArticle } from './ui/format';
 import { GuessSheet, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
@@ -438,10 +438,16 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
                 <span className="progress-track">
                   <span className="progress-fill" style={{ width: `${hud.progress * 100}%` }} />
                 </span>
-                {ranked && !songOver && <span className="time">{Math.ceil(hud.timeLeft)}s</span>}
+                {ranked && !songOver && (
+                  <span className="time with-icon">
+                    <ClockIcon size={14} />
+                    {Math.ceil(hud.timeLeft)}s
+                  </span>
+                )}
               </div>
               {canGuess ? (
                 <button className={`btn is-primary is-guess ${hint ? 'is-hint' : ''}`} onClick={() => (audio.tap(), setGuessOpen(true))}>
+                  <NeedleIcon size={20} />
                   Guess
                 </button>
               ) : (

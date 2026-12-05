@@ -1,0 +1,165 @@
+// API contracts between client and server (plan.md section 7.9).
+// Draft by Shawki so the UI can be built against a mock; owner going forward: Ahnaf.
+
+import type { Edge, Pt } from './geometry';
+
+export type Mood = 'dawn' | 'rain' | 'night' | 'ember' | 'tide';
+
+export type EdgeKind = 'outline' | 'basting';
+
+/** Each knot's own identity: backdrop, accent (pins, buttons, timer) and the two thread colours. */
+export type KnotPalette = {
+  backdrop: [string, string];
+  accent: string;
+  accentInk: string;
+  /** Optional deeper accent for elements on cream surfaces (card buttons, pins on the disc). */
+  surfaceAccent?: string;
+  surfaceAccentInk?: string;
+  threads: [string, string];
+};
+
+/** A soft silhouette of the drawing that sharpens as the knot is unwound. Detail is earned, never sent early. */
+export type Imprint = { level: number; shapes: { points: Pt[]; color: ThreadColor }[] };
+
+/** Embroidery thread colours a knot creator can use for reveal fills. */
+export type ThreadColor = 'blue' | 'coral' | 'gold' | 'green' | 'plum' | 'ink' | 'rose' | 'sky';
+
+/** Knot data safe to send before the knot is solved (no answer, no home layout). */
+export type PublicKnot = {
+  id: string;
+  number: number;
+  date: string; // yyyy-mm-dd (UTC)
+  mood: Mood;
+  creator: string; // reddit username without the u/ prefix
+  edges: Edge[];
+  scrambled: Pt[]; // normalised 0..1, index = node id
+  /** Pins sewn in place from the start (already at home, cannot move). They fix the picture's scale and orientation. */
+  anchors: number[];
+  /** Outline threads become the picture; basting threads are structure that is pulled out at the reveal. */
+  edgeKinds: EdgeKind[];
+  startCrossings: number;
+  par: number;
+  seed: number;
+  bpm: number;
+  songSeconds: number;
+  /** The knot's own identity. Ink, cream and the logo stay constant across knots. */
+  palette?: KnotPalette;
+};
+
+/** Revealed only after a solve. */
+export type KnotReveal = {
+  answer: string;
+  home: Pt[];
+  regions: { nodes: number[]; color: ThreadColor; angle: number }[];
+  dots: { x: number; y: number; r: number; color: ThreadColor }[];
+  /** How the finished patch comes alive after the reveal. */
+  motion?: 'swim' | 'fly' | 'float' | 'soar';
+  /** Which way the drawing faces, so the patch turns toward where it travels. */
+  facing?: 'left' | 'right';
+};
+
+export type AttemptSummary = {
+  mode: 'ranked' | 'calm';
+  solved: boolean;
+  score: ScoreBreakdown | null;
+};
+
+export type InitResponse = {
+  type: 'init';
+  postId: string;
+  user: { username: string | null; streak: number; tutorialDone: boolean };
+  knot: PublicKnot;
+  attempt: AttemptSummary | null;
+  tomorrow: { creator: string; startsAt: string };
+  todaySolvers: number;
+};
+
+export type StartRequest = { knotId: string; mode: 'ranked' | 'calm' };
+export type StartResponse = { startToken: string; serverTime: number; hearts: number };
+
+export type MoveBatchRequest = { startToken: string; layout: Pt[]; movesSoFar: number };
+export type MoveBatchResponse = {
+  crossings: number;
+  p: number;
+  /** Homes of pins that are free, or dropped close to their true place (they snap in). */
+  homes: { id: number; x: number; y: number }[];
+  imprint: Imprint | null;
+};
+
+export type GuessRequest = { startToken: string; text: string; layout: Pt[] };
+export type GuessResponse = {
+  result: 'correct' | 'wrong' | 'close' | 'locked';
+  p: number;
+  points: number;
+  heartsLeft: number;
+  answer?: string;
+};
+
+export type MoveRecord = { id: number; x: number; y: number; t: number };
+
+export type SolveRequest = {
+  startToken: string;
+  layout: Pt[];
+  moveLog: MoveRecord[];
+  moves: number;
+  finishedInTime: boolean;
+  releaseBeatOffsetMs: number | null;
+};
+
+export type GolfLabel = 'eagle' | 'birdie' | 'par' | 'bogey' | 'double bogey';
+
+export type ScoreBreakdown = {
+  guess: number;
+  untangle: number;
+  par: number;
+  onBeat: number;
+  total: number;
+  moves: number;
+  parMoves: number;
+  golf: GolfLabel;
+  calledAtP: number | null; // 0..1, null if never guessed correctly
+  perfectCadence: boolean;
+};
+
+export type SolveResponse = {
+  score: ScoreBreakdown | null; // null in calm mode
+  reveal: KnotReveal;
+  rank: number | null;
+  percentile: number | null; // share of today's solvers you beat, 0..1
+  crowdAvgGuessP: number | null;
+  solvers: number;
+  streak: number;
+};
+
+export type ShareResponse = { ok: boolean; text: string };
+
+// ---------- Leaderboards and friends ----------
+
+/** everyone: all players of today's knot; community: this subreddit; friends: players you added. */
+export type LeaderboardScope = 'everyone' | 'community' | 'friends';
+export type LeaderboardPeriod = 'today' | 'all';
+
+export type LeaderEntry = {
+  rank: number;
+  username: string;
+  score: number;
+  /** Today: how early they called it (0..1), or null. All time: null. */
+  calledAtP: number | null;
+  /** Today: moves. All time: days played. */
+  moves: number;
+  streak: number;
+  isMe: boolean;
+  isFriend: boolean;
+};
+
+export type LeaderboardRequest = { knotId: string; scope: LeaderboardScope; period: LeaderboardPeriod };
+export type LeaderboardResponse = {
+  entries: LeaderEntry[];
+  /** The player's own row, even when outside the top entries (null if they have not played). */
+  me: LeaderEntry | null;
+  total: number;
+  community: string;
+};
+
+export type FriendRequest = { username: string; add: boolean };
+export type FriendResponse = { friends: string[] };

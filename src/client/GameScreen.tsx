@@ -1,0 +1,455 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { InitResponse, SolveResponse } from '../shared/api';
+import { audio } from './audio/engine';
+import { KnotGame, type GameEvent } from './game/engine';
+import type { DrawState } from './game/renderer';
+import type { UnwindApi } from './net/api';
+import { applyTheme, preferredTheme, prefersReducedMotion, THEMES, type ThemeName } from './theme/tokens';
+import { Board } from './ui/Board';
+import { Lockup } from './ui/Brand';
+import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
+import { GuessDot, SoundIcon, ThreadIcon } from './ui/icons';
+import { shareLine, withArticle } from './ui/format';
+import { GuessSheet, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
+
+type Phase = 'intro' | 'play' | 'reveal' | 'result';
+type Mode = 'ranked' | 'calm';
+
+const vibrate = (ms: number) => {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    // not supported
+  }
+};
+
+export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }) => {
+  const knot = init.knot;
+  const themeName: ThemeName = preferredTheme();
+  const theme = THEMES[themeName];
+  const [game, setGame] = useState(() => new KnotGame(knot));
+  const [phase, setPhase] = useState<Phase>('intro');
+  const [mode, setMode] = useState<Mode>('ranked');
+  const [busy, setBusy] = useState(false);
+  const [muted, setMuted] = useState(audio.muted);
+  const [hud, setHud] = useState({ crossings: game.crossings, progress: game.progress, timeLeft: knot.songSeconds });
+  const [bump, setBump] = useState(0);
+  const [hearts, setHearts] = useState(3);
+  const [guessOpen, setGuessOpen] = useState(false);
+  const [guessBusy, setGuessBusy] = useState(false);
+  const [calledAt, setCalledAt] = useState<number | null>(null);
+  const [toast, setToast] = useState<ToastMsg | null>(null);
+  const [solve, setSolve] = useState<SolveResponse | null>(null);
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [shared, setShared] = useState(false);
+  const [songOver, setSongOver] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [patchOn, setPatchOn] = useState(false);
+  const tokenRef = useRef('');
+  const songOverRef = useRef(false);
+  const phaseRef = useRef<Phase>('intro');
+  const modeRef = useRef<Mode>('ranked');
+  const sentVersion = useRef(-1);
+  const inFlight = useRef(false);
+  const lastPluck = useRef(0);
+  useEffect(() => {
+    phaseRef.current = phase;
+    modeRef.current = mode;
+  }, [phase, mode]);
+
+  useEffect(() => applyTheme(theme, knot.mood, knot.palette), [theme, knot.mood, knot.palette]);
+  useEffect(() => {
+    game.setReducedMotion(prefersReducedMotion());
+  }, [game]);
+
+  // Local preview only: expose the game for scripted playtests.
+  useEffect(() => {
+    if (api.isMock) {
+      const w = window as unknown as { __unwindGame?: KnotGame; __unwindAudio?: typeof audio };
+      w.__unwindGame = game;
+      w.__unwindAudio = audio;
+    }
+  }, [api, game]);
+
+  const say = useCallback((text: string, kind: ToastMsg['kind'] = 'info') => setToast({ id: Date.now(), text, kind }), []);
+
+  // Sync free-pin homes with the server (or mock) while playing.
+  const syncLayout = useCallback(async () => {
+    if (inFlight.current || phaseRef.current !== 'play' || !tokenRef.current) return;
+    if (sentVersion.current === game.layoutVersion) return;
+    inFlight.current = true;
+    const version = game.layoutVersion;
+    try {
+      const res = await api.moveBatch({ startToken: tokenRef.current, layout: game.layout(), movesSoFar: game.moves });
+      game.applyHomes(res.homes);
+      game.setImprint(res.imprint);
+      sentVersion.current = version;
+    } catch {
+      // keep playing, retry on the next tick
+    } finally {
+      inFlight.current = false;
+    }
+  }, [api, game]);
+
+  useEffect(() => {
+    if (phase !== 'play') return;
+    const id = setInterval(() => void syncLayout(), 450);
+    return () => clearInterval(id);
+  }, [phase, syncLayout]);
+
+  // HUD clock.
+  useEffect(() => {
+    if (phase !== 'play') return;
+    const id = setInterval(() => {
+      const left = modeRef.current === 'ranked' && audio.ready ? Math.max(0, audio.songDuration() - audio.songElapsed()) : knot.songSeconds;
+      setHud((h) => ({ ...h, timeLeft: left }));
+    }, 250);
+    return () => clearInterval(id);
+  }, [phase, knot.songSeconds]);
+
+  const finish = useCallback(async () => {
+    if (phaseRef.current !== 'play') return;
+    phaseRef.current = 'reveal';
+    setGuessOpen(false);
+    const beat = audio.beatOffsetMs();
+    audio.stopSong();
+    try {
+      const res = await api.solve({
+        startToken: tokenRef.current,
+        layout: game.layout(),
+        moveLog: game.moveLog,
+        moves: game.moves,
+        finishedInTime: modeRef.current === 'ranked' && !songOverRef.current,
+        releaseBeatOffsetMs: modeRef.current === 'ranked' && !songOverRef.current ? beat : null,
+      });
+      game.startReveal(res.reveal);
+      audio.finale();
+      audio.duckMusic(0.35);
+      setTimeout(() => {
+        audio.setMusicSparse(false);
+        audio.duckMusic(1, 2);
+      }, 4200);
+      vibrate(30);
+      setSolve(res);
+      setPhase('reveal');
+      setTimeout(() => setShowAnswer(true), game.reducedMotion ? 400 : 2900);
+      if (!game.reducedMotion) {
+        // The finished embroidery peels off and comes alive.
+        setTimeout(() => {
+          game.setLifted(performance.now());
+          setPatchOn(true);
+          audio.correct();
+        }, 3500);
+      }
+      setTimeout(() => setPhase('result'), game.reducedMotion ? 900 : 6400);
+    } catch {
+      phaseRef.current = 'play';
+      say('Could not reach the server. Try one more move.', 'bad');
+    }
+  }, [api, game, say]);
+
+  // Game events drive sound, haptics and the HUD.
+  useEffect(() => {
+    const pluckEdges = (id: number, volume: number) => {
+      game.edges.forEach(([a, b], i) => {
+        if (a !== id && b !== id) return;
+        const pa = game.nodes[a]!;
+        const pb = game.nodes[b]!;
+        const len = Math.hypot(pa.x - pb.x, pa.y - pb.y);
+        audio.pluck(audio.degreeForLength(len), {
+          volume,
+          pan: (pa.x + pb.x - 1) * 0.9,
+          detuneCents: game.crossing.crossedEdges.has(i) ? 38 : 0,
+        });
+      });
+    };
+    return game.on((e: GameEvent) => {
+      switch (e.type) {
+        case 'grab':
+          vibrate(6);
+          pluckEdges(e.id, 0.28);
+          break;
+        case 'drag': {
+          const now = performance.now();
+          if (now - lastPluck.current > 140) {
+            lastPluck.current = now;
+            pluckEdges(e.id, 0.14);
+          }
+          break;
+        }
+        case 'release':
+          audio.thump(95, 0.07);
+          void syncLayout();
+          break;
+        case 'cleared':
+          audio.pluck(7 + Math.floor(Math.random() * 3), { volume: 0.42, pan: (e.at.x - 0.5) * 1.6 });
+          audio.setProgress(game.progress);
+          setHud((h) => ({ ...h, crossings: e.count, progress: game.progress }));
+          setBump((b) => b + 1);
+          break;
+        case 'created':
+          audio.pluck(2, { volume: 0.3, detuneCents: 40, pan: (e.at.x - 0.5) * 1.6 });
+          audio.setProgress(game.progress);
+          setHud((h) => ({ ...h, crossings: e.count, progress: game.progress }));
+          break;
+        case 'settled':
+          setHud((h) => ({ ...h, progress: game.progress }));
+          audio.setProgress(game.progress);
+          if (e.snapped) {
+            audio.chime();
+            audio.thump(120, 0.08);
+            vibrate(8);
+          } else audio.chime();
+          break;
+        case 'locked':
+          audio.tap(0.12);
+          say('That pin is sewn in place. It shows you where the picture sits.');
+          break;
+        case 'solved':
+          setHud((h) => ({ ...h, crossings: 0, progress: 1 }));
+          void finish();
+          break;
+      }
+    });
+  }, [game, finish, syncLayout]);
+
+  const start = async (m: Mode) => {
+    if (busy) return;
+    setBusy(true);
+    audio.unlock(knot.mood);
+    audio.tap(0.2);
+    try {
+      const fresh = phase === 'intro' && m === mode && game.phase === 'intro' ? game : new KnotGame(knot);
+      fresh.setReducedMotion(prefersReducedMotion());
+      const res = await api.start({ knotId: knot.id, mode: m });
+      tokenRef.current = res.startToken;
+      songOverRef.current = false;
+      setSongOver(false);
+      sentVersion.current = -1;
+      setHearts(res.hearts);
+      setCalledAt(null);
+      setSolve(null);
+      setShowAnswer(false);
+      setShared(false);
+      setPatchOn(false);
+      setMode(m);
+      modeRef.current = m;
+      if (fresh !== game) setGame(fresh);
+      fresh.begin();
+      setHud({ crossings: fresh.crossings, progress: fresh.progress, timeLeft: knot.songSeconds });
+      audio.startPad();
+      audio.setProgress(fresh.progress);
+      audio.startMusic(knot.mood, knot.bpm);
+      audio.setMusicSparse(true);
+      if (m === 'ranked') {
+        audio.startSong(knot.seed, knot.bpm, knot.songSeconds, () => {
+          songOverRef.current = true;
+          setSongOver(true);
+          audio.timeout();
+          say('The song ended. Keep going, the picture still waits.');
+        });
+      }
+      phaseRef.current = 'play';
+      if (phase === 'intro') {
+        setLeaving(true);
+        setTimeout(() => setLeaving(false), 420);
+      }
+      setPhase('play');
+    } catch {
+      say('Could not start. Check your connection.', 'bad');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitGuess = async (text: string) => {
+    setGuessBusy(true);
+    try {
+      const res = await api.guess({ startToken: tokenRef.current, text, layout: game.layout() });
+      setHearts(res.heartsLeft);
+      if (res.result === 'correct') {
+        setCalledAt(res.p);
+        setGuessOpen(false);
+        audio.correct();
+        vibrate(20);
+        game.addFx({ kind: 'confetti', at: { x: 0.5, y: 0.9 }, born: performance.now(), seed: Math.random() * 999 });
+        say(
+          modeRef.current === 'ranked'
+            ? `Called it at ${Math.round(res.p * 100)}%! +${res.points}`
+            : `Yes, ${withArticle(res.answer ?? 'it')}. Now set it free.`,
+          'good',
+        );
+      } else if (res.result === 'close') {
+        audio.close();
+        say('So close. Think bigger.', 'info');
+      } else if (res.result === 'wrong') {
+        audio.wrong();
+        vibrate(12);
+        say(res.heartsLeft > 0 ? `Not quite. ${res.heartsLeft} left.` : 'Out of guesses. You can still unwind it.', 'bad');
+        if (res.heartsLeft <= 0) setGuessOpen(false);
+      } else {
+        setGuessOpen(false);
+      }
+    } catch {
+      say('That guess did not reach the server. Try again.', 'bad');
+    } finally {
+      setGuessBusy(false);
+    }
+  };
+
+  const share = async () => {
+    if (!solve?.score) return;
+    const line = shareLine(knot.number, solve.score);
+    audio.tap();
+    try {
+      if (api.isMock) {
+        await navigator.clipboard?.writeText(line);
+        say('Result copied', 'good');
+      } else {
+        await api.share(knot.id);
+        say('Posted to the comments', 'good');
+      }
+      setShared(true);
+    } catch {
+      say('Could not share right now', 'bad');
+    }
+  };
+
+  const toggleSound = () => {
+    audio.unlock(knot.mood);
+    audio.setMuted(!muted);
+    setMuted(!muted);
+    if (muted) audio.tap(0.2);
+  };
+
+  const drawState = useCallback((): DrawState => {
+    const ranked = modeRef.current === 'ranked';
+    const playing = phaseRef.current === 'play';
+    if (!ranked || !playing || !audio.ready || songOverRef.current) return { timerFrac: null, timerUrgent: false, beatPhase: 0 };
+    const dur = audio.songDuration() || knot.songSeconds;
+    const left = Math.max(0, dur - audio.songElapsed());
+    return { timerFrac: left / dur, timerUrgent: left < 10, beatPhase: audio.beatPhase() };
+  }, [knot.songSeconds]);
+
+  const patchAnchor = useCallback((): Anchor | null => {
+    const c = document.querySelector<HTMLCanvasElement>('.board canvas');
+    if (!c) return null;
+    const r = c.getBoundingClientRect();
+    const S = r.width;
+    const span = S * 0.88;
+    return { left: r.left + S / 2 - span / 2, top: r.top + S / 2 - span / 2, span };
+  }, []);
+
+  const patchBounds = useCallback((): Bounds => {
+    // The patch roams the board area only, so it never covers the panel.
+    const r = document.querySelector('.board-wrap')?.getBoundingClientRect();
+    if (!r) return { left: 12, top: 60, right: window.innerWidth - 12, bottom: window.innerHeight - 24 };
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  }, []);
+
+  const outlineEdges = useMemo(() => game.edges.filter((_, i) => game.edgeKinds[i] !== 'basting'), [game]);
+
+  const crossingsLabel = useMemo(() => (hud.crossings === 0 ? 'free' : `${hud.crossings}`), [hud.crossings]);
+  const ranked = mode === 'ranked';
+  const canGuess = phase === 'play' && calledAt === null && hearts > 0;
+
+  const showStart = phase === 'intro' || leaving;
+  const hint = canGuess && hud.progress >= 0.25;
+
+  return (
+    <>
+      <div className="table" />
+      <div className="grain" />
+      <main className={`stage is-${phase}`}>
+        <header className="topbar">
+          <div className="topbar-left fade-swap" key={phase === 'intro' ? 'brand' : 'knot'}>
+            {phase === 'intro' ? (
+              <Lockup size={26} color="var(--on-bg)" />
+            ) : (
+              <div className="knot-no">
+                <small>{mode === 'calm' ? 'Calm' : 'Daily'}</small>
+                <strong>No. {knot.number}</strong>
+              </div>
+            )}
+          </div>
+          <div className="topbar-center">
+            {phase === 'play' && (
+              <span key={bump} className={`pill fade-swap ${bump ? 'is-bump' : ''} ${hud.crossings === 0 ? 'is-done' : ''}`} aria-label={`${hud.crossings} crossings left`}>
+                <ThreadIcon /> {crossingsLabel}
+              </span>
+            )}
+          </div>
+          <div className="topbar-right">
+            {phase === 'play' && ranked ? (
+              <span className="hearts fade-swap" aria-label={`${hearts} of 3 guesses left`}>
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className={`heart ${i >= hearts ? 'is-lost' : ''}`}>
+                    <GuessDot size={12} used={i >= hearts} />
+                  </span>
+                ))}
+              </span>
+            ) : null}
+            <button className="icon-btn" onClick={toggleSound} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} aria-pressed={!muted}>
+              <SoundIcon muted={muted} />
+            </button>
+          </div>
+        </header>
+
+        <Board
+          game={game}
+          theme={theme}
+          mood={knot.mood}
+          interactive={phase === 'play'}
+          drawState={drawState}
+          label={`Knot number ${knot.number}: ${hud.crossings} crossings left. Drag the pins so no threads cross.`}
+        >
+        </Board>
+
+        <section className="panel" aria-live="polite">
+          {showStart && <StartCard init={init} onStart={(m) => void start(m)} busy={busy} leaving={leaving} />}
+          {phase === 'reveal' && showAnswer && solve && (
+            <div className="reveal-title">
+              <p className="answer">{withArticle(solve.reveal.answer)}</p>
+            </div>
+          )}
+          {phase === 'result' && solve && (
+            <ResultCard init={init} solve={solve} shared={shared} onShare={() => void share()} onCalm={() => void start('calm')} />
+          )}
+          {phase === 'play' && !leaving && (
+            <div className="play-controls">
+              <div className="progress-line" aria-hidden="true">
+                <span>{Math.round(hud.progress * 100)}% unwound</span>
+                <span className="progress-track">
+                  <span className="progress-fill" style={{ width: `${hud.progress * 100}%` }} />
+                </span>
+                {ranked && !songOver && <span className="time">{Math.ceil(hud.timeLeft)}s</span>}
+              </div>
+              {canGuess ? (
+                <button className={`btn is-primary is-guess ${hint ? 'is-hint' : ''}`} onClick={() => (audio.tap(), setGuessOpen(true))}>
+                  Guess
+                </button>
+              ) : (
+                <p className="hint">{calledAt !== null ? `Called it at ${Math.round(calledAt * 100)}%. Now finish it.` : 'No guesses left. Finish it to see.'}</p>
+              )}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {patchOn && solve && (
+        <LivingPatch reveal={solve.reveal} edges={outlineEdges} theme={theme} accent={knot.palette?.accent ?? '#F25A3C'} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
+      )}
+      {guessOpen && (
+        <GuessSheet
+          hearts={hearts}
+          progress={hud.progress}
+          ranked={ranked}
+          busy={guessBusy}
+          onSubmit={(t) => void submitGuess(t)}
+          onClose={() => setGuessOpen(false)}
+        />
+      )}
+      <Toast toast={toast} />
+    </>
+  );
+};

@@ -1,0 +1,314 @@
+// Local stand-in for the server so the UI is fully playable before the backend lands.
+// It follows the same rules as plan.md (home positions only revealed for free pins,
+// server-side progress, scoring formulas in section 4.6).
+
+import type {
+  GolfLabel,
+  LeaderEntry,
+  LeaderboardResponse,
+  GuessResponse,
+  InitResponse,
+  ScoreBreakdown,
+  SolveResponse,
+  StartResponse,
+} from '../../shared/api';
+import { countCrossings, isNodeFree, progressOf, type Pt } from '../../shared/geometry';
+import { SEED_KNOTS, type SeedKnot } from '../content/knots';
+import type { UnwindApi } from './api';
+
+const mulberry32 = (seed: number) => {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+/**
+ * Pins on a circle, starting from their angular order around the drawing (almost untangled),
+ * then random swaps until the crossing count lands in the target band (plan.md section 4.9).
+ */
+export const scrambleKnot = (knot: SeedKnot, seed: number, band: [number, number] = [34, 52]): Pt[] => {
+  const r = mulberry32(seed);
+  const anchors = new Set(knot.anchors);
+  const free = knot.home.map((_, i) => i).filter((i) => !anchors.has(i));
+  const n = free.length;
+  const order = free
+    .map((i) => ({ i, a: Math.atan2(knot.home[i]!.y - 0.5, knot.home[i]!.x - 0.5) }))
+    .sort((a, b) => a.a - b.a)
+    .map((o) => o.i);
+  const place = (ord: number[]): Pt[] => {
+    const out: Pt[] = knot.home.map((p) => ({ ...p }));
+    ord.forEach((id, k) => {
+      const ang = (k / n) * Math.PI * 2 - Math.PI / 2;
+      const wobble = ((id * 9301 + seed) % 100) / 100 - 0.5;
+      out[id] = { x: 0.5 + Math.cos(ang) * (0.33 + wobble * 0.03), y: 0.5 + Math.sin(ang) * (0.33 + wobble * 0.03) };
+    });
+    return out;
+  };
+  let layout = place(order);
+  let count = countCrossings(layout, knot.edges);
+  for (let step = 0; step < 400 && count < band[0]; step++) {
+    const i = Math.floor(r() * n);
+    const j = Math.floor(r() * n);
+    if (order[i] === undefined || order[j] === undefined) continue;
+    if (i === j) continue;
+    [order[i], order[j]] = [order[j]!, order[i]!];
+    const next = place(order);
+    const c = countCrossings(next, knot.edges);
+    if (c > band[1]) {
+      [order[i], order[j]] = [order[j]!, order[i]!];
+      continue;
+    }
+    layout = next;
+    count = c;
+  }
+  return layout;
+};
+
+/** Drop the least important vertices until every remaining one matters more than tol (Visvalingam). */
+const simplify = (pts: Pt[], tol: number): Pt[] => {
+  const out = pts.slice();
+  const area = (a: Pt, b: Pt, c: Pt) => Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+  while (out.length > 4) {
+    let best = -1;
+    let bestA = Infinity;
+    for (let i = 0; i < out.length; i++) {
+      const a = area(out[(i - 1 + out.length) % out.length]!, out[i]!, out[(i + 1) % out.length]!);
+      if (a < bestA) {
+        bestA = a;
+        best = i;
+      }
+    }
+    if (bestA > tol * tol) break;
+    out.splice(best, 1);
+  }
+  return out;
+};
+
+/** Earned detail: no imprint at first, then a blob that sharpens with progress. */
+const IMPRINT_STEPS = [0.03, 0.14, 0.28, 0.44, 0.6];
+const IMPRINT_TOL = [0.11, 0.075, 0.045, 0.022, 0];
+const imprintFor = (knot: SeedKnot, p: number) => {
+  const level = IMPRINT_STEPS.filter((s) => p >= s).length;
+  if (level === 0) return null;
+  const tol = IMPRINT_TOL[level - 1]!;
+  return {
+    level,
+    shapes: knot.regions.map((reg) => ({ points: simplify(reg.nodes.map((i) => knot.home[i]!), tol), color: reg.color })),
+  };
+};
+
+const SNAP = 0.08;
+
+// Fake players for the local leaderboard preview.
+const PLAYERS = [
+  'quiet_tidepool', 'paper_kite', 'mitten_fields', 'harbor_lights', 'orbit_doodles', 'mossy_lantern', 'loose_thread',
+  'button_jar', 'tide_pool_tom', 'skein_queen', 'night_owl_knits', 'purl_jam', 'cobalt_moth', 'saltwater_sam',
+  'linen_and_ink', 'gentle_gale', 'knotty_ned', 'pinwheel_pia', 'velvet_fox', 'spool_and_spark', 'driftwood_dee',
+  'marigold_mo', 'tangle_tamer', 'soft_static', 'hem_and_haw',
+];
+const COMMUNITY = new Set(['loose_thread', 'button_jar', 'skein_queen', 'purl_jam', 'linen_and_ink', 'knotty_ned', 'tangle_tamer', 'hem_and_haw', 'spool_and_spark', 'velvet_fox']);
+const FRIENDS_KEY = 'unwind-mock-friends';
+
+const normalise = (s: string): string =>
+  s
+    .toLowerCase()
+    .trim()
+    .replace(/^(a|an|the)\s+/, '')
+    .replace(/[^a-z ]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/s$/, '');
+
+const lev = (a: string, b: string): number => {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length]![b.length]!;
+};
+
+const golfOf = (moves: number, par: number): GolfLabel => {
+  const d = moves - par;
+  if (d <= -2) return 'eagle';
+  if (d === -1) return 'birdie';
+  if (d === 0) return 'par';
+  if (d === 1) return 'bogey';
+  return 'double bogey';
+};
+
+const todayUtc = (): string => new Date().toISOString().slice(0, 10);
+const delay = <T>(v: T, ms = 70 + Math.random() * 80): Promise<T> => new Promise((r) => setTimeout(() => r(v), ms));
+
+const STORE_KEY_BASE = 'unwind-mock-attempt';
+
+export const createMockApi = (): UnwindApi => {
+  // Pick the knot: ?knot=1..5 for testing, otherwise rotate by UTC day.
+  const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+  const dayIndex = Math.floor(Date.now() / 86400000);
+  const forced = Number(params.get('knot'));
+  const index = forced >= 1 && forced <= SEED_KNOTS.length ? forced - 1 : dayIndex % SEED_KNOTS.length;
+  const knot = SEED_KNOTS[index]!;
+  const nextKnot = SEED_KNOTS[(index + 1) % SEED_KNOTS.length]!;
+  const scrambled = scrambleKnot(knot, knot.seed);
+  const startCrossings = countCrossings(scrambled, knot.edges);
+  const par = Math.max(6, Math.round(knot.home.length * 0.75));
+  const STORE_KEY = `${STORE_KEY_BASE}-${knot.id}`;
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('reset')) {
+    localStorage.removeItem(STORE_KEY);
+  }
+  let hearts = 3;
+  let calledAtP: number | null = null;
+  let mode: 'ranked' | 'calm' = 'ranked';
+
+  // Progress for scoring = the larger of crossings removed and share of pins already home.
+  // Crossings alone can be gamed (untangle the picture, re-tangle elsewhere, then guess "early").
+  const progressFor = (layout: Pt[]) => {
+    const crossingP = progressOf(countCrossings(layout, knot.edges), startCrossings);
+    const movable = layout.map((_, i) => i).filter((i) => !knot.anchors.includes(i));
+    const home = movable.filter((i) => Math.hypot(layout[i]!.x - knot.home[i]!.x, layout[i]!.y - knot.home[i]!.y) < 0.02).length / movable.length;
+    return Math.max(crossingP, home);
+  };
+
+  return {
+    isMock: true,
+    init: async (): Promise<InitResponse> => {
+      const saved = localStorage.getItem(STORE_KEY);
+      const attempt = saved ? (JSON.parse(saved) as InitResponse['attempt']) : null;
+      const tomorrow = new Date();
+      tomorrow.setUTCHours(24, 0, 0, 0);
+      return delay({
+        type: 'init',
+        postId: 'mock_post',
+        user: { username: 'you', streak: 4, tutorialDone: false },
+        knot: {
+          id: knot.id,
+          number: knot.number,
+          date: todayUtc(),
+          mood: knot.mood,
+          creator: knot.creator,
+          edges: knot.edges,
+          edgeKinds: knot.edgeKinds,
+          anchors: knot.anchors,
+          scrambled,
+          startCrossings,
+          par,
+          seed: knot.seed,
+          bpm: knot.bpm,
+          songSeconds: knot.songSeconds,
+          palette: knot.palette,
+        },
+        attempt,
+        tomorrow: { creator: nextKnot.creator, startsAt: tomorrow.toISOString() },
+        todaySolvers: 1204,
+      });
+    },
+    start: async (req): Promise<StartResponse> => {
+      mode = req.mode;
+      hearts = 3;
+      calledAtP = null;
+      return delay({ startToken: `mock-${Date.now()}`, serverTime: Date.now(), hearts });
+    },
+    moveBatch: async (req) => {
+      const homes: { id: number; x: number; y: number }[] = [];
+      req.layout.forEach((pt, id) => {
+        const h = knot.home[id]!;
+        const near = Math.hypot(pt.x - h.x, pt.y - h.y) < SNAP;
+        if (near || isNodeFree(req.layout, knot.edges, id)) homes.push({ id, x: h.x, y: h.y });
+      });
+      const p = progressFor(req.layout);
+      // Reveal metric for the imprint: crossings removed, or pins placed home (weighted up so
+      // careful placement is rewarded with a clearer picture).
+      const movable = req.layout.map((_, i) => i).filter((i) => !knot.anchors.includes(i));
+      const placed = movable.filter((i) => Math.hypot(req.layout[i]!.x - knot.home[i]!.x, req.layout[i]!.y - knot.home[i]!.y) < 0.02).length / movable.length;
+      const reveal = Math.max(progressOf(countCrossings(req.layout, knot.edges), startCrossings), Math.min(1, placed * 1.35));
+      return delay({ crossings: countCrossings(req.layout, knot.edges), p, homes, imprint: imprintFor(knot, reveal) }, 40);
+    },
+    guess: async (req): Promise<GuessResponse> => {
+      const p = progressFor(req.layout);
+      if (hearts <= 0 || calledAtP !== null) return delay({ result: 'locked', p, points: 0, heartsLeft: hearts });
+      const g = normalise(req.text);
+      const hit = knot.aliases.some((a) => {
+        const n = normalise(a);
+        return n === g || (n.length >= 5 && lev(n, g) <= 1);
+      });
+      if (hit) {
+        calledAtP = p;
+        const points = mode === 'ranked' ? Math.round(600 * Math.pow(1 - p, 1.2)) : 0;
+        return delay({ result: 'correct', p, points, heartsLeft: hearts, answer: knot.answer });
+      }
+      if (knot.close.includes(g)) return delay({ result: 'close', p, points: 0, heartsLeft: hearts });
+      hearts -= 1;
+      return delay({ result: 'wrong', p, points: 0, heartsLeft: hearts });
+    },
+    solve: async (req): Promise<SolveResponse> => {
+      const reveal = { answer: knot.answer, home: knot.home, regions: knot.regions, dots: knot.dots, motion: knot.motion, facing: knot.facing };
+      if (mode === 'calm') {
+        return delay({ score: null, reveal, rank: null, percentile: null, crowdAvgGuessP: 0.47, solvers: 1205, streak: 5 });
+      }
+      const guess = calledAtP === null ? 0 : Math.round(600 * Math.pow(1 - calledAtP, 1.2));
+      const untangle = req.finishedInTime ? 250 : 0;
+      const diff = par - req.moves;
+      const parPts = Math.max(0, Math.min(100, 50 + (diff > 0 ? diff * 15 : diff * 10)));
+      const onBeat = req.releaseBeatOffsetMs !== null && Math.abs(req.releaseBeatOffsetMs) <= 120 ? 50 : 0;
+      const score: ScoreBreakdown = {
+        guess,
+        untangle,
+        par: parPts,
+        onBeat,
+        total: guess + untangle + parPts + onBeat,
+        moves: req.moves,
+        parMoves: par,
+        golf: golfOf(req.moves, par),
+        calledAtP,
+        perfectCadence: onBeat > 0,
+      };
+      localStorage.setItem(STORE_KEY, JSON.stringify({ mode: 'ranked', solved: true, score }));
+      const percentile = Math.min(0.99, Math.max(0.05, score.total / 1000 + 0.15));
+      return delay({ score, reveal, rank: Math.max(1, Math.round((1 - percentile) * 1205)), percentile, crowdAvgGuessP: 0.47, solvers: 1205, streak: 5 });
+    },
+    share: async () => delay({ ok: true, text: 'shared' }),
+    leaderboard: async (req): Promise<LeaderboardResponse> => {
+      const friends = new Set<string>(JSON.parse(localStorage.getItem(FRIENDS_KEY) ?? '[]') as string[]);
+      const r = mulberry32(knot.seed + (req.period === 'all' ? 99 : 0));
+      const rows = PLAYERS.map((username) => {
+        const today = req.period === 'today';
+        const calledAtP = today && r() > 0.2 ? Math.round((0.12 + r() * 0.7) * 100) / 100 : null;
+        const score = today
+          ? Math.round((calledAtP === null ? 0 : 600 * Math.pow(1 - calledAtP, 1.2)) + 250 * (r() > 0.15 ? 1 : 0) + 30 + r() * 70)
+          : Math.round(3000 + r() * 22000);
+        return { username, score, calledAtP, moves: today ? Math.round(12 + r() * 14) : Math.round(4 + r() * 60), streak: Math.round(r() * 30) };
+      });
+      const saved = localStorage.getItem(STORE_KEY);
+      const mine = saved ? (JSON.parse(saved) as { score: { total: number; calledAtP: number | null; moves: number } | null }).score : null;
+      if (mine) {
+        rows.push({
+          username: 'you',
+          score: req.period === 'today' ? mine.total : mine.total + 9400,
+          calledAtP: req.period === 'today' ? mine.calledAtP : null,
+          moves: req.period === 'today' ? mine.moves : 5,
+          streak: 5,
+        });
+      }
+      const filtered = rows.filter((row) =>
+        req.scope === 'everyone' ? true : req.scope === 'community' ? COMMUNITY.has(row.username) || row.username === 'you' : friends.has(row.username) || row.username === 'you',
+      );
+      filtered.sort((a, b) => b.score - a.score);
+      const entries: LeaderEntry[] = filtered.map((row, i) => ({ ...row, rank: i + 1, isMe: row.username === 'you', isFriend: friends.has(row.username) }));
+      const me = entries.find((e) => e.isMe) ?? null;
+      const scale = req.scope === 'everyone' ? 48 : req.scope === 'community' ? 6 : 1;
+      return delay({ entries: entries.slice(0, 20), me, total: req.scope === 'friends' ? entries.length : entries.length * scale, community: 'UnwindKnots' });
+    },
+    setFriend: async (req) => {
+      const friends = new Set<string>(JSON.parse(localStorage.getItem(FRIENDS_KEY) ?? '[]') as string[]);
+      if (req.add) friends.add(req.username);
+      else friends.delete(req.username);
+      localStorage.setItem(FRIENDS_KEY, JSON.stringify([...friends]));
+      return delay({ friends: [...friends] });
+    },
+  };
+};

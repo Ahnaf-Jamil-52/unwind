@@ -1,0 +1,71 @@
+import type {
+  FriendRequest,
+  FriendResponse,
+  LeaderboardRequest,
+  LeaderboardResponse,
+  GuessRequest,
+  GuessResponse,
+  InitResponse,
+  MoveBatchRequest,
+  MoveBatchResponse,
+  ShareResponse,
+  SolveRequest,
+  SolveResponse,
+  StartRequest,
+  StartResponse,
+} from '../../shared/api';
+import { createMockApi } from './mock';
+
+export type UnwindApi = {
+  readonly isMock: boolean;
+  init(): Promise<InitResponse>;
+  start(req: StartRequest): Promise<StartResponse>;
+  moveBatch(req: MoveBatchRequest): Promise<MoveBatchResponse>;
+  guess(req: GuessRequest): Promise<GuessResponse>;
+  solve(req: SolveRequest): Promise<SolveResponse>;
+  share(knotId: string): Promise<ShareResponse>;
+  leaderboard(req: LeaderboardRequest): Promise<LeaderboardResponse>;
+  setFriend(req: FriendRequest): Promise<FriendResponse>;
+};
+
+const json = async <T>(path: string, body?: unknown): Promise<T> => {
+  const res = await fetch(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status} on ${path}`);
+  return (await res.json()) as T;
+};
+
+const serverApi: UnwindApi = {
+  isMock: false,
+  init: () => json<InitResponse>('/api/init'),
+  start: (req) => json<StartResponse>('/api/attempt/start', req),
+  moveBatch: (req) => json<MoveBatchResponse>('/api/attempt/move-batch', req),
+  guess: (req) => json<GuessResponse>('/api/guess', req),
+  solve: (req) => json<SolveResponse>('/api/attempt/solve', req),
+  share: (knotId) => json<ShareResponse>('/api/share', { knotId }),
+  leaderboard: (req) =>
+    json<LeaderboardResponse>(`/api/leaderboard/${encodeURIComponent(req.knotId)}?scope=${req.scope}&period=${req.period}`),
+  setFriend: (req) => json<FriendResponse>('/api/friends', req),
+};
+
+const forcedMock = import.meta.env.VITE_UNWIND_MOCK === '1';
+
+/**
+ * Picks the real server when it answers /api/init with a knot, otherwise the local mock.
+ * This keeps the UI playable before the backend endpoints exist.
+ */
+export const connectApi = async (): Promise<{ api: UnwindApi; init: InitResponse }> => {
+  if (!forcedMock) {
+    try {
+      const init = await serverApi.init();
+      if (init && init.type === 'init' && init.knot) return { api: serverApi, init };
+    } catch {
+      // fall through to the mock
+    }
+  }
+  const mock = createMockApi();
+  return { api: mock, init: await mock.init() };
+};

@@ -50,10 +50,28 @@ const App = () => {
     audio.chime();
     setTimeout(() => setIntro(false), 700);
   };
+  /** Replace the knot on screen with another day's; music follows the knot's mood and tempo. */
+  const openDay = async (date: string): Promise<boolean> => {
+    if (!conn) return false;
+    try {
+      const next = await conn.api.openDay(date);
+      audio.startMusic(next.init.knot.mood, next.init.knot.bpm);
+      setConn(next);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   return (
     <>
       {conn ? (
-        <GameScreen api={conn.api} init={conn.init} challenge={readChallenge(conn.api.isMock, conn.init.knot.id)} />
+        <GameScreen
+          key={conn.init.knot.id}
+          api={conn.api}
+          init={conn.init}
+          challenge={conn.init.isToday ? readChallenge(conn.api.isMock, conn.init.knot.id) : null}
+          onOpenDay={openDay}
+        />
       ) : (
         <>
           <div className="table" />

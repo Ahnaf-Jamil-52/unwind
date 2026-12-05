@@ -3,6 +3,9 @@
 // server-side progress, scoring formulas in section 4.6).
 
 import type {
+  ArchiveDay,
+  ArchiveResponse,
+  AttemptSummary,
   GolfLabel,
   LeaderEntry,
   LeaderboardResponse,
@@ -146,13 +149,65 @@ const delay = <T>(v: T, ms = 70 + Math.random() * 80): Promise<T> => new Promise
 
 const STORE_KEY_BASE = 'unwind-mock-attempt';
 
-export const createMockApi = (): UnwindApi => {
-  // Pick the knot: ?knot=1..5 for testing, otherwise rotate by UTC day.
-  const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
-  const dayIndex = Math.floor(Date.now() / 86400000);
-  const forced = Number(params.get('knot'));
-  const index = forced >= 1 && forced <= SEED_KNOTS.length ? forced - 1 : dayIndex % SEED_KNOTS.length;
-  const knot = SEED_KNOTS[index]!;
+// ---------- Calendar preview ----------
+// The preview pretends the game launched ARCHIVE_DAYS ago and cycles the five seed knots.
+const ARCHIVE_DAYS = 14;
+const DAY_MS = 86400000;
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+const mockParams = () => (typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams());
+
+/** Today's seed: ?knot=1..5 for testing, otherwise rotate by UTC day. */
+const todaySeedIndex = () => {
+  const forced = Number(mockParams().get('knot'));
+  return forced >= 1 && forced <= SEED_KNOTS.length ? forced - 1 : Math.floor(Date.now() / DAY_MS) % SEED_KNOTS.length;
+};
+
+/** The knot shown `offset` days ago. Today keeps the seed's own id; past days get a dated id. */
+const knotForOffset = (offset: number): SeedKnot & { date: string } => {
+  const n = SEED_KNOTS.length;
+  const seed = SEED_KNOTS[(((todaySeedIndex() - offset) % n) + n) % n]!;
+  const date = isoDay(Date.parse(todayUtc()) - offset * DAY_MS);
+  return { ...seed, id: offset === 0 ? seed.id : `${seed.id}_${date}`, number: ARCHIVE_DAYS - offset, date };
+};
+
+/** Believable history for days before this session: some solved, one started, some missed. */
+const fakeAttempt = (offset: number): AttemptSummary | null => {
+  if (offset === 0) return null;
+  const h = (offset * 37 + 11) % 10;
+  if (h < 3) return null;
+  if (h === 3) return { mode: 'calm', solved: false, score: null };
+  const total = 320 + ((offset * 131) % 480);
+  const calledAtP = 0.18 + (offset % 5) * 0.07;
+  return {
+    mode: 'ranked',
+    solved: true,
+    score: {
+      guess: Math.round(total * 0.62),
+      untangle: Math.round(total * 0.2),
+      par: Math.round(total * 0.1),
+      onBeat: total - Math.round(total * 0.62) - Math.round(total * 0.2) - Math.round(total * 0.1),
+      total,
+      moves: 9 + (offset % 6),
+      parMoves: 10,
+      golf: 'par',
+      calledAtP,
+      perfectCadence: false,
+    },
+  };
+};
+
+const attemptFor = (knotId: string, offset: number): AttemptSummary | null => {
+  const saved = localStorage.getItem(`${STORE_KEY_BASE}-${knotId}`);
+  return saved ? (JSON.parse(saved) as AttemptSummary) : fakeAttempt(offset);
+};
+
+export const createMockApi = (date?: string): UnwindApi => {
+  const params = mockParams();
+  const today = todayUtc();
+  const offset = date ? Math.min(ARCHIVE_DAYS - 1, Math.max(0, Math.round((Date.parse(today) - Date.parse(date)) / DAY_MS))) : 0;
+  const knot = knotForOffset(offset);
+  const index = todaySeedIndex();
   const nextKnot = SEED_KNOTS[(index + 1) % SEED_KNOTS.length]!;
   const scrambled = scrambleKnot(knot, knot.seed);
   const startCrossings = countCrossings(scrambled, knot.edges);
@@ -160,7 +215,7 @@ export const createMockApi = (): UnwindApi => {
   const STORE_KEY = `${STORE_KEY_BASE}-${knot.id}`;
   // ?guest=1 previews the logged-out experience.
   const guest = params.has('guest');
-  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('reset')) {
+  if (offset === 0 && params.has('reset')) {
     localStorage.removeItem(STORE_KEY);
   }
   let hearts = 3;
@@ -179,8 +234,7 @@ export const createMockApi = (): UnwindApi => {
   return {
     isMock: true,
     init: async (): Promise<InitResponse> => {
-      const saved = localStorage.getItem(STORE_KEY);
-      const attempt = saved ? (JSON.parse(saved) as InitResponse['attempt']) : null;
+      const attempt = attemptFor(knot.id, offset);
       const tomorrow = new Date();
       tomorrow.setUTCHours(24, 0, 0, 0);
       return delay({
@@ -194,11 +248,12 @@ export const createMockApi = (): UnwindApi => {
           notifications: localStorage.getItem('unwind-mock-notify') === '1',
         },
         community: 'UnwindKnots',
+        isToday: offset === 0,
         playingNow: 38,
         knot: {
           id: knot.id,
           number: knot.number,
-          date: todayUtc(),
+          date: knot.date,
           mood: knot.mood,
           creator: knot.creator,
           edges: knot.edges,
@@ -327,6 +382,28 @@ export const createMockApi = (): UnwindApi => {
       const me = entries.find((e) => e.isMe) ?? null;
       const scale = req.scope === 'everyone' ? 48 : req.scope === 'community' ? 6 : 1;
       return delay({ entries: entries.slice(0, 20), me, total: req.scope === 'friends' ? entries.length : entries.length * scale, community: 'UnwindKnots' });
+    },
+    archive: async (): Promise<ArchiveResponse> => {
+      const days: ArchiveDay[] = [];
+      for (let off = ARCHIVE_DAYS - 1; off >= 0; off--) {
+        const k = knotForOffset(off);
+        const att = attemptFor(k.id, off);
+        days.push({
+          date: k.date,
+          knotId: k.id,
+          number: k.number,
+          creator: k.creator,
+          accent: k.palette.surfaceAccent ?? k.palette.accent,
+          accentInk: k.palette.surfaceAccentInk ?? k.palette.accentInk,
+          status: att?.solved ? 'solved' : att ? 'played' : 'new',
+          score: att?.score?.total ?? null,
+        });
+      }
+      return delay({ days, today });
+    },
+    openDay: async (d) => {
+      const api = createMockApi(d);
+      return { api, init: await api.init() };
     },
     acceptChallenge: async (req) => {
       const friends = new Set<string>(JSON.parse(localStorage.getItem(FRIENDS_KEY) ?? '[]') as string[]);

@@ -1,6 +1,7 @@
 import { connectRealtime } from '@devvit/web/client';
 import type {
   AcceptChallengeRequest,
+  ArchiveResponse,
   NotificationsRequest,
   NotificationsResponse,
   PresenceMessage,
@@ -32,6 +33,10 @@ export type UnwindApi = {
   share(knotId: string): Promise<ShareResponse>;
   leaderboard(req: LeaderboardRequest): Promise<LeaderboardResponse>;
   setFriend(req: FriendRequest): Promise<FriendResponse>;
+  /** Calendar of past knots (never includes answers). */
+  archive(): Promise<ArchiveResponse>;
+  /** Load the knot of a given day (YYYY-MM-DD) in place of the current one. */
+  openDay(date: string): Promise<{ api: UnwindApi; init: InitResponse }>;
   acceptChallenge(req: AcceptChallengeRequest): Promise<FriendResponse>;
   setNotifications(req: NotificationsRequest): Promise<NotificationsResponse>;
   subscribe(): Promise<SubscribeResponse>;
@@ -60,6 +65,8 @@ const serverApi: UnwindApi = {
   leaderboard: (req) =>
     json<LeaderboardResponse>(`/api/leaderboard/${encodeURIComponent(req.knotId)}?scope=${req.scope}&period=${req.period}`),
   setFriend: (req) => json<FriendResponse>('/api/friends', req),
+  archive: () => json<ArchiveResponse>('/api/archive'),
+  openDay: async (date) => ({ api: serverApi, init: await json<InitResponse>(`/api/init?date=${encodeURIComponent(date)}`) }),
   acceptChallenge: (req) => json<FriendResponse>('/api/challenge/accept', req),
   setNotifications: (req) => json<NotificationsResponse>('/api/notifications', req),
   subscribe: () => json<SubscribeResponse>('/api/subscribe', {}),

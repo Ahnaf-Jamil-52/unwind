@@ -562,6 +562,10 @@ class AudioEngine {
   startMusic(mood: Mood, bpm: number): void {
     const ctx = this.ctx;
     if (!ctx) return;
+    // Already playing: re-anchor the grid so a new tempo continues from now without a jump.
+    if (this.musicTimer !== null && bpm !== this.musicBpm) {
+      this.musicStart = ctx.currentTime + 0.05 - this.musicStep * (60 / bpm / 4);
+    }
     this.mood = mood;
     this.musicBpm = bpm;
     if (!this.musicBus) {

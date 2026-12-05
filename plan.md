@@ -480,6 +480,8 @@ Also a moderator menu action "Post today's knot now" for manual recovery.
 | `POST /api/notifications` | `{ on }` | `{ on }`; calls `notifications.optInCurrentUser()` or `optOutCurrentUser()` |
 | `POST /api/subscribe` | `{}` | `{ member }`; calls `reddit.subscribeToCurrentSubreddit()` |
 | `POST /api/presence` | `{ knotId }` | `PresenceMessage`; heartbeat, counts players seen in the last 60 s, broadcasts on `presence_{knotId}` |
+| `GET /api/archive` | none | `ArchiveResponse`: every published day up to today (date, knotId, number, creator, accent, status, score). Never the answer |
+| `GET /api/init?date=YYYY-MM-DD` | none | `InitResponse` for that day's knot with `isToday: false`; future dates rejected |
 | `GET /api/sky` | none | the user's constellations |
 | `POST /api/editor/validate` | `{ home, edges }` | errors or ok with startCrossings and par estimate |
 | `POST /api/editor/publish` | `{ knot fields, selfSolveProof }` | creates the community post as the user, returns post URL |
@@ -499,6 +501,11 @@ Also a moderator menu action "Post today's knot now" for manual recovery.
 - Streak flair: on solve, if the streak reaches 3, 7 or 30, call `reddit.setUserFlair` and return `newFlair` in `SolveResponse` (shown on the result card).
 - Live presence: `playingNow` in init, then the heartbeat plus realtime channel above.
 - Leaderboard avatars: fill `LeaderEntry.avatarUrl` from `reddit.getSnoovatarUrl(username)` (undefined becomes null; the client falls back to initials). Check that the webview allows loading the avatar image domain.
+
+### 7.10c Calendar of past knots (approved 2026-12-05)
+- Calendar icon in the top bar before starting and after finishing (hidden during play). Month grid: solved days filled with that knot's colour, started days ringed, unplayed days plain, today outlined. Tap a day for its number, date, creator and your status, then Play or Replay. The knot loads in place, with its own theme and music.
+- Rules: past knots can be played timed or untimed and go on that knot's own leaderboard, but never change the streak, flair or daily reminders. Challenges from shared links apply to today's knot only.
+- Server: knots by date in Redis (`knot:by-date:{YYYY-MM-DD}`), attempts keyed by knot id so status per day is a lookup.
 
 ### 7.11 Permissions in `devvit.json`
 Redis, scheduler, realtime, notifications, media, Reddit API (submit posts and comments, flair), user actions (`SUBMIT_COMMENT`, `SUBSCRIBE_TO_SUBREDDIT`, submit post as user). Request only what is needed.
@@ -793,6 +800,8 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 | 2026-12-05 | Leaderboard sheet: Everyone, Community (this subreddit), Friends; Today and All time. Friends are players you add from the board (Reddit does not appear to expose friend lists to apps; Ahnaf to confirm). Your row is highlighted and pinned if outside the top list | Shawki asked for global, community and friends boards |
 | 2026-12-05 | Approved Devvit features: Challenge a friend (share sheet deep link, auto friends), share preview image, logged-out play, opt-in daily reminder, Join community button, streak flair, live presence. Rejected for now: private messages from the app (spammy), paid cosmetics (review cost, no judging value). Spec in 7.10b | Shawki asked how players can invite friends; these use Reddit's own share, notification and community tools |
 | 2026-12-05 | Buttons never wrap onto two lines. Each button uses an icon or text, not both by default: text for actions, icon-only for compact toolbar buttons (with aria-label), small icons only on meta labels. The layout matrix fails on any wrapped button | Shawki: no double-line buttons, and icon plus text everywhere is too much |
+| 2026-12-05 | Calendar of past knots, reachable before starting and after finishing; past plays never change the streak (spec 7.10c) | Shawki asked to pick past knots from a calendar; missed days become content instead of a lost streak |
+| 2026-12-05 | Knot maker form plus stitch editor approved for approved community members (on hold until the calendar ships) | Shawki approved; daily content made by the community is the most Reddity feature |
 
 ---
 
@@ -808,6 +817,7 @@ Add newest entries at the bottom. Format: `YYYY-MM-DD HH:MM UTC | name | what wa
 - 2026-12-05 | Shawki | Opening scene, music bed, colour-theory palettes, share sheet and leaderboard (UI plus mock). Pushed branch `m1/client-foundation`. | Next (Ahnaf): `GET /api/leaderboard/:knotId?scope=everyone|community|friends&period=today|all` returning `LeaderboardResponse`, `POST /api/friends` returning `FriendResponse` (types in `src/shared/api.ts`; reference behaviour in `src/client/net/mock.ts`), and `POST /api/share` posting the spoiler-free line as a comment by the user. | Blockers: same.
 
 - 2026-12-05 | Shawki | Icons pass (line icons, no emojis), leaderboard scores aligned with fixed columns, Reddit avatars with initials fallback, buttons never wrap. Client and mock for Challenge a friend, logged-out play, daily reminder switch, Join button, streak flair note, live presence. | Next (Ahnaf): endpoints in 7.10b and the table in 7.9, share image in the daily post job, push copy submitted for approval. | Blockers: same.
+- 2026-12-05 | Shawki | Calendar of past knots (UI plus mock with 14 days of history). | Next (Shawki): knot maker form and stitch editor. Next (Ahnaf): `/api/archive` and `/api/init?date=` (7.9, 7.10c). | Blockers: same.
 ---
 
 ## 18. Open questions

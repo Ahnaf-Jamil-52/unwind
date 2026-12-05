@@ -75,14 +75,16 @@ export const StartCard = ({ init, onStart, busy, leaving = false, challenge, pla
         </>
       ) : done && attempt?.score ? (
         <>
-          <p className="body">You scored {attempt.score.total} today.</p>
+          <p className="body">You scored {attempt.score.total} {init.isToday ? 'today' : 'on this knot'}.</p>
           <button className="btn is-primary is-wide" disabled={busy} onClick={() => onStart('calm')}>
             Play again, untimed
           </button>
         </>
       ) : (
         <>
-          <p className="body">Untangle the threads. Guess the picture early for more points.</p>
+          <p className="body">
+            {init.isToday ? 'Untangle the threads. Guess the picture early for more points.' : 'A past knot. Guess early for more points. Your streak stays safe.'}
+          </p>
           <button className="btn is-primary is-wide" disabled={busy} onClick={() => onStart('ranked')}>
             Start
           </button>

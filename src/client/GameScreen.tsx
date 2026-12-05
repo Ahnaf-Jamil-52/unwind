@@ -9,7 +9,8 @@ import { applyTheme, preferredTheme, prefersReducedMotion, THEMES, type ThemeNam
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
-import { BoardIcon, ClockIcon, GuessDot, SoundIcon, ThreadIcon } from './ui/icons';
+import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SoundIcon, ThreadIcon } from './ui/icons';
+import { CalendarSheet } from './ui/calendar';
 import { LeaderboardSheet, ShareSheet } from './ui/social';
 import { withArticle } from './ui/format';
 import { GuessSheet, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
@@ -25,7 +26,18 @@ const vibrate = (ms: number) => {
   }
 };
 
-export const GameScreen = ({ api, init, challenge }: { api: UnwindApi; init: InitResponse; challenge: ChallengeData | null }) => {
+const shortDate = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+type GameScreenProps = {
+  api: UnwindApi;
+  init: InitResponse;
+  challenge: ChallengeData | null;
+  /** Swap in the knot of another day (from the calendar). Resolves false if it failed. */
+  onOpenDay: (date: string) => Promise<boolean>;
+};
+
+export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps) => {
   const knot = init.knot;
   const themeName: ThemeName = preferredTheme();
   const theme = THEMES[themeName];
@@ -49,6 +61,8 @@ export const GameScreen = ({ api, init, challenge }: { api: UnwindApi; init: Ini
   const [reminder, setReminder] = useState(init.user.notifications);
   const [isMember, setIsMember] = useState(init.user.isMember);
   const [boardOpen, setBoardOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [songOver, setSongOver] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [patchOn, setPatchOn] = useState(false);
@@ -431,7 +445,7 @@ export const GameScreen = ({ api, init, challenge }: { api: UnwindApi; init: Ini
               <Lockup size={26} color="var(--on-bg)" />
             ) : (
               <div className="knot-no">
-                <small>{mode === 'calm' ? 'Calm' : 'Daily'}</small>
+                <small>{mode === 'calm' ? 'Calm' : init.isToday ? 'Daily' : shortDate(knot.date)}</small>
                 <strong>No. {knot.number}</strong>
               </div>
             )}
@@ -453,6 +467,11 @@ export const GameScreen = ({ api, init, challenge }: { api: UnwindApi; init: Ini
                 ))}
               </span>
             ) : null}
+            {phase !== 'play' && phase !== 'reveal' && (
+              <button className="icon-btn fade-swap" onClick={() => (audio.tap(), setCalendarOpen(true))} aria-label="Past knots">
+                <CalendarIcon />
+              </button>
+            )}
             {phase !== 'play' && phase !== 'reveal' && (
               <button className="icon-btn fade-swap" onClick={() => (audio.tap(), setBoardOpen(true))} aria-label="Leaderboard">
                 <BoardIcon />
@@ -548,6 +567,25 @@ export const GameScreen = ({ api, init, challenge }: { api: UnwindApi; init: Ini
         <ShareSheet init={init} score={solve.score} isMock={api.isMock} onPost={postShare} onChallenge={() => void challengeFriend()} onClose={() => setShareOpen(false)} say={say} />
       )}
       {boardOpen && <LeaderboardSheet api={api} init={init} onClose={() => setBoardOpen(false)} />}
+      {calendarOpen && (
+        <CalendarSheet
+          api={api}
+          current={knot.date}
+          busy={opening}
+          onClose={() => setCalendarOpen(false)}
+          onPick={(date) => {
+            audio.tap();
+            setOpening(true);
+            void onOpenDay(date).then((ok) => {
+              // On success this screen is replaced; on failure stay here and say so.
+              if (!ok) {
+                setOpening(false);
+                say('Could not open that knot', 'bad');
+              }
+            });
+          }}
+        />
+      )}
       <Toast toast={toast} />
     </>
   );

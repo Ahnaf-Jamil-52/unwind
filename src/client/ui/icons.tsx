@@ -183,3 +183,13 @@ export const BellIcon = ({ size }: Ic) => (
     <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
   </Line>
 );
+export const ChevronLeftIcon = ({ size = 20 }: Ic) => (
+  <Line size={size}>
+    <path d="M14.5 6 8.5 12l6 6" />
+  </Line>
+);
+export const ChevronRightIcon = ({ size = 20 }: Ic) => (
+  <Line size={size}>
+    <path d="m9.5 6 6 6-6 6" />
+  </Line>
+);

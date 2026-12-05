@@ -288,6 +288,52 @@ p, h1, h2 { margin: 0; }
 .sheet-meta { display: flex; justify-content: space-between; align-items: center; margin-top: var(--space-4); font-size: 13px; font-weight: 700; color: var(--text-muted); }
 .sheet-close { position: absolute; top: var(--space-4); right: var(--space-4); background: var(--chip); color: var(--text); }
 
+/* ---------- Calendar of past knots ---------- */
+.icon-btn.is-quiet { width: 40px; height: 40px; background: transparent; color: var(--text); }
+.icon-btn.is-quiet:disabled { opacity: 0.25; cursor: default; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin: var(--space-3) 0 var(--space-2); }
+.cal-head strong { font-family: var(--font-display); font-weight: 600; font-size: 18px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; transition: opacity 200ms; }
+.cal-grid.is-loading { opacity: 0.4; }
+.cal-weekday { text-align: center; font-size: 12px; font-weight: 800; color: var(--text-muted); padding-bottom: 2px; }
+.cal-day {
+  aspect-ratio: 1;
+  max-height: 46px;
+  width: 100%;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  font: 700 15px/1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--chip);
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out), box-shadow 160ms;
+}
+.cal-day:active { transform: scale(0.9); }
+.cal-day.is-empty { background: none; color: var(--text-muted); opacity: 0.35; cursor: default; }
+/* Solved days wear their knot's own colour. */
+.cal-day.is-solved { background: var(--day); color: var(--day-ink); }
+.cal-day.is-played { background: none; box-shadow: inset 0 0 0 2px var(--day); }
+.cal-day.is-today { box-shadow: inset 0 0 0 2px var(--text); }
+.cal-day.is-solved.is-today { box-shadow: inset 0 0 0 2px var(--day), inset 0 0 0 4px var(--surface); }
+.cal-day.is-selected { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--text); }
+.cal-detail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: 18px;
+  background: var(--chip);
+}
+.cal-detail-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cal-detail-text b { font-family: var(--font-display); font-weight: 600; font-size: 17px; }
+.cal-detail-text small { font-size: 13px; color: var(--text-muted); font-weight: 700; }
+.cal-detail .btn { min-width: 104px; white-space: nowrap; }
+
 /* ---------- Live presence, reminder switch, challenge ---------- */
 .live { display: inline-flex; align-items: center; gap: 6px; }
 .live-dot {

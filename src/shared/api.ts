@@ -79,6 +79,8 @@ export type InitResponse = {
   };
   /** The subreddit this post lives in, without the r/ prefix. */
   community: string;
+  /** False when a past knot was opened from the calendar (GET /api/init?date=YYYY-MM-DD). */
+  isToday: boolean;
   knot: PublicKnot;
   attempt: AttemptSummary | null;
   tomorrow: { creator: string; startsAt: string };
@@ -199,3 +201,21 @@ export type SubscribeResponse = { member: boolean };
 
 /** Sent on the realtime channel `presence_<knotId>` and returned by the heartbeat. */
 export type PresenceMessage = { type: 'presence'; playing: number };
+
+// ---------- Calendar of past knots ----------
+
+/** One day in the calendar. Never includes the answer: the calendar must not spoil a knot. */
+export type ArchiveDay = {
+  date: string; // YYYY-MM-DD (UTC)
+  knotId: string;
+  number: number;
+  creator: string;
+  /** The knot's own colour, so each day carries its identity. */
+  accent: string;
+  accentInk: string;
+  status: 'solved' | 'played' | 'new';
+  score: number | null;
+};
+
+/** GET /api/archive: every published day up to today, oldest first. */
+export type ArchiveResponse = { days: ArchiveDay[]; today: string };

@@ -37,8 +37,10 @@ This file is the single source of truth for the project. Any new session, teamma
 | Field | Value |
 |---|---|
 | Name | UNWIND |
-| Tagline | Untangle today's knot, and hear it turn into a song. |
-| One-liner | A daily puzzle on Reddit: drag the dots until no strings cross, guess the hidden picture as early as you dare, and watch the knot snap into a drawing made by a fellow redditor while its strings play the day's melody. |
+| Tagline (LOCKED) | Every knot hides a little wonder. |
+| Elevator pitch (LOCKED) | Can you see what's hiding in the tangle? UNWIND turns tangled strings into a picture puzzle. Move the dots, clear the crossings, and discover what's hidden underneath. |
+| One-liner (for README and Devpost intro) | A daily puzzle on Reddit: drag the dots until no strings cross, guess the hidden picture as early as you dare, and watch the knot stitch itself into a drawing made by a fellow redditor while its strings play the day's melody. |
+| Visual style (LOCKED) | Textile and yarn craft: yarn threads, pin heads, linen and denim fabric, embroidery reveal (section 5) |
 | Hackathon | Reddit's Game of the Day Hackathon 2026, https://redditgameofday2026.devpost.com/ |
 | Target prize | Best Daily Game, 1st place ($15,000). Nothing less. |
 | Deadline | Tue 8 Dec 2026, 6:00 pm PT = Wed 9 Dec 2026, 02:00 UTC = Wed 9 Dec 2026, 08:00 Bangladesh time |
@@ -220,51 +222,65 @@ Share comment format (no emojis): `Unwind #42 | called it at 31% | birdie | perf
 
 ## 5. Art direction (owner: Shawki)
 
-### 5.1 Identity
-- Mood: a quiet evening ritual. Soft dusk light, warm string glow, ink on paper for the reveal. Inspired by the calm, tactile feel of cue-based rhythm games, without copying any game's art.
-- Not Reddit-themed. No Snoo, no orange-red brand look.
+### 5.1 Identity (LOCKED 2026-12-05: textile and yarn craft)
+- Style: handmade textile craft. Strings are soft yarn threads, dots are sewing pins with round heads (or buttons), the board is woven fabric, and the hidden picture is revealed as embroidery stitching itself in.
+- Why: the theme (knots, unwinding) becomes the art; fabric and wool read as calm and cozy; it looks handmade, the opposite of the generic glowing look judges associate with AI-made games; it stays 2D, so it is fast on phones.
+- Mood: a quiet, cozy ritual. Soft natural light on fabric by day, deep indigo denim by night. Calm, tactile, never loud.
+- Not Reddit-themed. No Snoo, no orange-red brand look. Not neon, not pixel art, not 3D.
+- Reference feelings (do not copy any art): the warmth of a sewing basket, a cross-stitch hoop, a knitted scarf.
 
-### 5.2 Palette (tokens, final values set in `src/client/theme/tokens.ts`)
-| Token | Dark theme | Light theme | Use |
+### 5.2 Materials
+- Board: woven fabric texture (cream linen in light theme, indigo denim in dark theme), seamless tile, subtle, with a soft vignette as if lit by a lamp. Optional embroidery hoop frame around the board on the splash and reveal.
+- Thread (free string): a rope sprite with a fine twisted-fibre texture, soft drop shadow on the fabric (threads sit slightly above the cloth), slight slack.
+- Thread (crossed string): the same thread looks tense and frayed, tinted warm red, with a dashed stitch pattern for colour-blind readability, and a faint tremble.
+- Settled thread: as both ends reach home, the thread becomes a neat running stitch line (dashed, sewn into the fabric), which is the "picture forming" cue.
+- Dot: a sewing pin head (glossy round bead with a highlight) seen from above. Grabbing lifts it (bigger shadow, slight scale up). Settled pins sink flush.
+- Reveal fill: satin-stitch embroidery fills (directional stitch texture) in the mood's thread colours.
+- UI surfaces: felt and paper labels, stitched borders on cards, buttons like fabric tags with a stitched outline. Keep them clean and legible, texture stays subtle.
+
+### 5.3 Palette (tokens, final values set in `src/client/theme/tokens.ts`)
+| Token | Dark theme (indigo denim) | Light theme (cream linen) | Use |
 |---|---|---|---|
-| bg-deep | #0E1220 | #F4EFE6 | Background base |
-| bg-glow | #1B2340 | #FFF8EC | Vignette and radial glow |
-| string-free | per mood | per mood | Untangled strings |
-| string-crossed | #FF6B5A | #D9472F | Crossed strings (plus dashed pattern) |
-| dot | #F5E9D3 | #2A2F45 | Dots |
-| ink | #F5E9D3 | #1E2233 | Reveal line art |
-| text-primary | #F2EDE4 | #1E2233 | Text |
-| accent | #FFC86B | #C77A1A | Highlights, lanterns |
+| bg-fabric | #1E2A44 | #EFE6D6 | Fabric base colour under the texture |
+| bg-shade | #141C30 | #E2D6C1 | Vignette and shadow tint |
+| thread-free | per mood | per mood | Free threads |
+| thread-crossed | #E8735F | #C4472F | Crossed threads (plus dashed stitch) |
+| pin-head | #F3E7D3 | #3A3F55 | Pin heads |
+| stitch | #F3E7D3 | #2B2F42 | Settled running stitches and reveal outline |
+| text-primary | #F3EDE3 | #2A2622 | Text |
+| text-muted | #B9B2A6 | #6E655A | Secondary text (must pass AA on its surface) |
+| accent | #F0B95B | #B4691A | Highlights, lanterns, primary button |
+| felt-card | #26324F | #F8F2E7 | Cards and panels |
 
-Moods (one per knot, sets string colour, background tint, and musical key):
-| Mood | String colour | Key and feel |
+Moods (one per knot, sets thread colours, a lighting tint, and the musical key):
+| Mood | Thread colours | Key and feel |
 |---|---|---|
-| dawn | soft gold | C major, warm and bright |
-| rain | pale blue | F Lydian, soft and floating |
-| night | lavender | A minor, slow and gentle |
-| ember | warm coral | D Dorian, cosy |
-| tide | sea green | G Mixolydian, rolling |
+| dawn | honey gold, peach | C major, warm and bright |
+| rain | pale blue, slate | F Lydian, soft and floating |
+| night | lavender, silver | A minor, slow and gentle |
+| ember | coral, rust | D Dorian, cosy |
+| tide | sea green, teal | G Mixolydian, rolling |
 
-### 5.3 Typography
-- Display: a rounded humanist font with character (candidates: Fraunces for numbers and titles, or Recoleta-like free alternative). Body: Inter or Nunito. Final choice must be OFL licensed and self-hosted. Record in `ASSETS.md`.
+### 5.4 Typography
+- Display: a warm, rounded serif with handmade character (candidates: Fraunces, or a free soft serif such as Young Serif) for titles and numbers. Body: Nunito or Inter. Final choice must be OFL licensed and self-hosted. Record in `ASSETS.md`.
 - Numbers use tabular figures.
 
-### 5.4 Motion principles
-- Everything eases. No linear tweens. Standard curves: `easeOutCubic` for UI, a spring (stiffness 170, damping 20) for dots, `easeInOutSine` for drift.
-- Dot grab: squash to 1.25 scale with a soft glow ring. Release: overshoot settle.
-- Strings: rendered as verlet ropes with slight slack. Crossed strings jitter subtly. As a string frees, it tightens over 300 ms.
-- Ambient life: slow parallax dust particles, a breathing vignette (8 s cycle).
+### 5.5 Motion principles
+- Everything eases. No linear tweens. Standard curves: `easeOutCubic` for UI, a spring (stiffness 170, damping 20) for pins, `easeInOutSine` for drift.
+- Pin grab: lifts (scale 1.2, larger soft shadow). Release: drops with a small bounce and a faint fabric dimple.
+- Threads: verlet ropes with slight slack and gentle sway. Crossed threads tremble and look taut. As a thread frees, it relaxes, then straightens over 300 ms.
+- Ambient life: a few drifting lint or dust motes in the lamp light, a slow light breathing on the fabric (8 s cycle).
 - Target 60 fps on mid-range Android phones. Hard budget: 6 ms per frame for game logic and render.
 
-### 5.5 Reveal choreography (about 4 seconds, the wow moment)
+### 5.6 Reveal choreography (about 4 seconds, the wow moment)
 1. 0.0 s: last crossing clears. Time slows (the music swells).
-2. 0.2 s: all dots glide to home with a staggered spring (center out).
-3. 1.2 s: strings straighten and redraw as ink lines with a brush-stroke wipe.
-4. 2.0 s: colour floods the drawing in soft watercolour fills (procedural, region-based).
-5. 2.8 s: the answer word writes in, and "tied by u/name" fades in beneath.
-6. 3.4 s: lanterns burst upward. The result card slides up.
+2. 0.2 s: all pins glide home with a staggered spring (center out).
+3. 1.2 s: threads pull taut and turn into a running-stitch outline, stitch by stitch, as if sewn by an invisible needle.
+4. 2.0 s: satin-stitch embroidery fills the shapes in the mood's thread colours, region by region.
+5. 2.8 s: the answer word stitches itself in below, and "tied by u/name" appears like a sewn label.
+6. 3.4 s: lanterns (small floating paper lanterns) rise. The result card slides up like a fabric tag.
 
-### 5.6 Screens to design
+### 5.7 Screens to design
 Inline splash, expanded Daily board, Guess sheet, Reveal, Result card, Streak sky, Wrong-guess wall, Crowd stats panel, Community knots browser, Tie a Knot editor, Tutorial, Settings (sound, contrast, reduced motion), Logged-out state, Error and offline state.
 
 ---
@@ -716,6 +732,8 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 | 2026-12-05 | Renamed to UNWIND, strings are harp strings, procedural audio | Melatonin-level calm and feel, no licensing risk |
 | 2026-12-05 | v2: guess-the-picture-early is the scoring core, song timer ranked mode plus Calm mode | Virality recipe: tension, play-along, brag, risk and reward |
 | 2026-12-05 | Home positions revealed per free dot by the server | Keeps the picture secret, prevents cheating |
+| 2026-12-05 | Visual style locked: textile and yarn craft (yarn threads, pins, linen and denim, embroidery reveal) | Theme becomes the art, soothing, distinctive, handmade look, fast 2D on phones. Rejected: pixel art (jagged strings), 3D (depth confusion, heavy), neon (not soothing, reads as AI-made), flat minimal (cold) |
+| 2026-12-05 | Tagline "Every knot hides a little wonder." and the elevator pitch locked | Chosen by Shawki |
 
 ---
 
@@ -724,6 +742,7 @@ Add newest entries at the bottom. Format: `YYYY-MM-DD HH:MM UTC | name | what wa
 
 - 2026-12-05 | Shawki (with research help) | Researched the hackathon rules, judging, six past Reddit hackathons and their winners, trends (Krillion, Melatonin, streamer virality). Killed NICHE, Jenga, crowd-guess, chart-drawing, collaborative puzzle, and split-clue ideas after prior-art checks. Locked UNWIND v2. Wrote this plan. | Next: T0 setup for all members. | Blockers: none.
 - 2026-12-05 | Shawki | Made a concept prototype canvas (playable whale knot plus three-stage visual): https://claude.ai/artifact/59BXa3KtjvrYnEGMYhLaDm . Created the public repo https://github.com/ahammadshawki8/unwind (empty). | Next: scaffold the Devvit Web template into the repo, add Ashfaq and Ahnaf as collaborators. | Blockers: need Ashfaq's and Ahnaf's GitHub usernames.
+- 2026-12-05 | Shawki | Locked the visual style (textile and yarn craft), the tagline, and the elevator pitch. Rewrote section 5 (materials, palette, typography, motion, embroidery reveal). | Next: scaffold the Devvit Web template; update the concept prototype to the textile style if useful. | Blockers: same as above.
 
 ---
 

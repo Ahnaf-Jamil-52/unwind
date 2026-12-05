@@ -1,0 +1,751 @@
+# UNWIND: Project Plan and Persistent Memory
+
+This file is the single source of truth for the project. Any new session, teammate, or handover starts by reading this file from top to bottom. Keep it current.
+
+---
+
+## 0. Rules (read first, always follow)
+
+1. Do not use long em dashes or en dashes anywhere (code, comments, UI copy, docs, commit messages, Devpost text). Use a plain hyphen, a comma, a colon, or rewrite the sentence.
+2. Do not use emojis anywhere (code, UI, docs, commits, Devpost text, share cards). Use drawn icons or plain text instead.
+3. All commits and pushes are made only from a team member's own personal GitHub account. No commit may list Claude or any other AI agent as author, co-author, or contributor. No `Co-Authored-By` trailers for AI tools. No bot accounts.
+4. Do not mention AI tools or coding assistants anywhere in the repo, the app, the README, the Devpost story, or the video.
+5. This file is the project memory. At the end of every working session, add an entry to the Progress Log (section 17) and tick the finished checkboxes. If you change a design decision, record it in the Decision Log (section 16).
+6. Only use assets we own or that are CC0 or have a licence that permits it. Record every third-party asset in `ASSETS.md` with its source and licence. Prefer procedural audio and hand-made art.
+7. No secrets, tokens, or `.env` files in the repo.
+8. Never push directly to `main`. Work on `m1/<topic>`, `m2/<topic>`, `m3/<topic>` branches and merge through a pull request reviewed by one other member.
+9. Nothing placeholder ships. No lorem ipsum, unstyled default buttons, debug text, or console noise in the submitted build.
+10. All gameplay time is UTC. A "day" runs from 00:00 UTC to 23:59:59 UTC.
+11. Follow the Devvit Rules and Reddit content policy. Everything is PG.
+12. The test subreddit stays public and under 200 members.
+13. Copy is US English, short, warm, and lowercase-friendly. No walls of text in the game.
+14. When a task is blocked, write the blocker in the Progress Log with the owner's name instead of silently working around it.
+
+---
+
+## 1. How to use this file
+
+- New session: read sections 0 to 3, then section 17 (Progress Log, newest at the bottom), then your member's task list in section 12.
+- Before starting a task, put your initials and the date next to it, like `[ ] (AH 12-06) Build scrambler`.
+- When done, tick it: `[x]`.
+- Interfaces between members are defined in section 9 (Contracts). Do not change a contract without telling the other members and updating section 9.
+
+---
+
+## 2. Project snapshot
+
+| Field | Value |
+|---|---|
+| Name | UNWIND |
+| Tagline | Untangle today's knot, and hear it turn into a song. |
+| One-liner | A daily puzzle on Reddit: drag the dots until no strings cross, guess the hidden picture as early as you dare, and watch the knot snap into a drawing made by a fellow redditor while its strings play the day's melody. |
+| Hackathon | Reddit's Game of the Day Hackathon 2026, https://redditgameofday2026.devpost.com/ |
+| Target prize | Best Daily Game, 1st place ($15,000). Nothing less. |
+| Deadline | Tue 8 Dec 2026, 6:00 pm PT = Wed 9 Dec 2026, 02:00 UTC = Wed 9 Dec 2026, 08:00 Bangladesh time |
+| Internal code freeze | Tue 8 Dec 2026, 12:00 pm PT (20:00 UTC). After this only bug fixes and submission work. |
+| Platform | Reddit Devvit Web, Interactive Posts |
+| Repo | https://github.com/ahammadshawki8/unwind (public, created 2026-12-05, empty until the template scaffold is pushed) |
+| Devvit app name | TBD (try `unwind-knots`, fallback `unwindknots`) |
+| Test subreddit | TBD (try r/UnwindKnots), public, under 200 members |
+| Research report | `research_report.md` in this folder |
+
+### Team
+
+| Member | Role | Owns |
+|---|---|---|
+| M1 Shawki | Frontend, UI, art direction, animation, audio, then submission docs | `src/client/**` (except geometry engine), audio engine, visual identity, README, Devpost story, media |
+| M2 Ashfaq | Integration and finalizing, QA and testing, playtest calibration, demo video | Test plans, device matrix, bug triage, performance, subreddit setup and seeding, video edit |
+| M3 Ahnaf | Backend, identity ("login"), and game mechanics | `src/server/**`, `src/shared/**` (geometry, scoring, knot format), Redis, scheduler, realtime, anti-cheat |
+
+Note on "login": Devvit apps have no separate login. The player is already signed in to Reddit, and the server reads `context.userId` and the username from the Devvit context. Logged-out viewers can see the splash and must be prompted to sign in to play ranked.
+
+---
+
+## 3. Hackathon requirements and how we meet them
+
+Judging: four equally weighted criteria. Delightful UX breaks ties, so it matters most.
+
+| Criterion | Official wording (short) | How UNWIND wins it |
+|---|---|---|
+| Delightful UX | Exciting layouts and themes, easy and fun to uncover | Tactile drag, strings that hum, the reveal, under 5 seconds to understand |
+| Polish | As close to publishable as possible, Devvit Rules compliant | Launch-quality art and audio, light and dark mode, phone and desktop, no rough edges |
+| Reddity | Community-minded, own identity, brings a community together | Knots drawn by redditors, live lanterns, crowd guess stats, wrong-guess wall, flair, comments |
+| Daily Content | Recurring content, challenges, intrigue | One shared Daily Knot, hidden picture, streak sky, tomorrow teaser, endless community knots |
+
+Required submission items:
+- [ ] App listing link `developers.reddit.com/apps/<app-name>`
+- [ ] Detailed `README.md` in the repo root (what it is, how to play, features)
+- [ ] Public test subreddit (under 200 members) and a link to a post running the game
+- [ ] Text description on Devpost
+- [ ] Demo video under 1 minute, public on YouTube
+- [ ] Public repo link (optional but we include it)
+- [ ] Devvit feedback survey (separate individual $200 prize, each member can submit)
+
+Things Reddit said lower scores: obvious AI look, on-the-nose Reddit theming (no Snoo, karma, or subreddit-as-topic), common ideas, games not running on Reddit. Things they said stand out: fast onboarding with contextual hints, clear visual identity, calibrated daily difficulty, a focused start screen (name, date, stats), one clear end card with a next step.
+
+---
+
+## 4. Game design
+
+### 4.1 The core idea in one breath
+Every day there is one knot: a tangle of glowing dots joined by strings. Drag dots so no two strings cross. The knot is secretly a line drawing made by a redditor. As parts come free, they drift back toward their true shape, so the picture slowly emerges. Guess what it is as early as you dare. When the last crossing clears, the drawing snaps into place, the ink floods in, and the strings play the day's melody.
+
+### 4.2 Core loop (one session, 2 to 4 minutes)
+1. Open the Daily Knot post in the feed. The inline splash shows the knot's tangled silhouette, the date, the knot number, "tied by u/name", and your streak.
+2. Tap Play. The game opens in expanded mode. Audio starts on this tap.
+3. Ranked attempt begins. The day's song starts (about 90 seconds).
+4. Drag dots. Crossing strings glow warm red and buzz softly. Free strings cool to the day's colour and ring in tune.
+5. Free dots drift toward home, and the picture emerges.
+6. At any time, tap Guess and type what you think the picture is. Correct guess: big moment, points based on how early. Wrong guess: lose one of three hearts.
+7. Clear the last crossing. The reveal plays (about 4 seconds).
+8. Result card: score breakdown, "Called it at 31%", moves vs par, crowd comparison, streak sky update, share and comment buttons, tomorrow teaser.
+9. After the ranked attempt: Calm replay (no timer, no score), browse community knots, or tie your own.
+
+### 4.3 Modes
+| Mode | Timer | Ranked | Notes |
+|---|---|---|---|
+| Daily (ranked) | Song timer, about 90 s | Yes, one attempt per user per day | The main event. Leaving mid-attempt continues the clock (server start token). |
+| Calm | None | No | Any time after the ranked attempt, and for archive and community knots. Ambient loop instead of the song. |
+| Community knot | Optional | Separate per-post leaderboard | Every user-made knot is its own post. |
+| Tutorial | None | No | First launch only. A 6-dot knot that teaches drag, crossings, emergence, and guessing in 20 seconds with contextual hints, not text walls. |
+
+### 4.4 Rules and definitions
+- A knot is a graph: N dots (nodes) and M strings (straight segments between dots). N is 8 to 30 for daily knots (target 14 to 24). The home layout (the drawing) has zero crossings.
+- Crossing: two strings that do not share a dot and whose segments intersect. Strings sharing a dot never count.
+- Untangle progress p = 1 - (current crossings / starting crossings), clamped to 0..1, shown as a percentage. This is the number in "Called it at 31%".
+- A move = one drag that ends with the dot at least 8 px (in board units) from where it started.
+- A dot is free when none of its strings are crossed.
+- Solved = zero crossings.
+
+### 4.5 Emergence (the key mechanic that makes the picture appear)
+- When a dot is free, it begins a gentle drift toward its home position (ease-out over about 1.2 s, speed scaled by distance).
+- Each drift step is validated: if moving the dot one step closer would create a crossing, it stops and waits. So emergence never fights the player.
+- The player can still grab any dot, including a drifting one. Grabbing cancels the drift for that dot until it is released and free again.
+- Strings of settled dots (within 2% of home) thicken slightly and take on the knot's ink colour. This is the visible "picture forming" cue.
+- Home positions are not sent to the client up front (anti-cheat, section 7.8). The server returns home coordinates for dots as they become free.
+
+### 4.6 Scoring (ranked only, max 1000)
+| Part | Formula | Max |
+|---|---|---|
+| Guess | Correct guess at progress p: `round(600 * (1 - p) ^ 1.2)`. Guess at p = 1 (after solving) gives 0 points but still records "named it". | 600 |
+| Untangle | 250 if solved before the song ends, else 0 (you can still finish to see the reveal) | 250 |
+| Par | Moves vs par: +15 per move under par, -10 per move over par, clamped to 0..100 with 50 at exactly par | 100 |
+| On-beat finish | Final move released within 120 ms of a beat of the song | 50 |
+
+- Hearts: 3 per ranked attempt. Each wrong guess costs one. At 0 hearts, guessing locks, but you can still solve.
+- Golf labels for moves vs par: Eagle (-2 or better), Birdie (-1), Par (0), Bogey (+1), Double Bogey (+2 or worse).
+- Ties on the daily leaderboard are broken by lower guess progress, then fewer moves, then earlier finish time.
+- The guess component dominates by design: nerve and recognition are the stream-friendly moment.
+
+### 4.7 Guessing
+- A Guess button is always visible during ranked play. It opens a single text field with an on-screen keyboard. The board stays visible behind it, dimmed slightly. The timer keeps running.
+- Matching (server side): lowercase, trim, strip leading articles (a, an, the), strip punctuation, singularise simple plurals, then exact match against the knot's answer and alias list, then Damerau-Levenshtein distance 1 for words of 5 or more letters.
+- Each knot has 1 answer and 3 to 10 aliases (for example answer "whale", aliases "orca", "humpback", "blue whale"). Creators must provide at least 2 aliases.
+- Near miss (distance 2, or a known "close" word in the alias list marked close): "so close" feedback, no heart lost, once per attempt.
+- Wrong guesses are stored (normalised, profanity-filtered) for the wrong-guess wall.
+
+### 4.8 Par
+- Par is fixed before the knot goes live. It comes from an offline greedy solver: repeatedly move the dot whose relocation home removes the most crossings, count moves until solved. Par = solver moves rounded up, plus 1 for fairness.
+- Ashfaq tunes par from playtests (section 13).
+
+### 4.9 Difficulty calibration
+- Inputs: N, M, starting crossings C0, solver moves, playtest median time.
+- Target daily band: C0 between 18 and 60, median solve time 60 to 80 s, so the 90 s song is tight but fair.
+- Weekly rhythm: Monday easiest, Saturday hardest, Sunday is a community pick.
+- Scrambler (section 7.6) retries seeds until C0 lands in the band for that weekday.
+
+### 4.10 Streak sky (retention)
+- Every daily knot you solve becomes a small constellation (its home layout drawn as stars and faint lines) placed in your personal night sky.
+- Streak counter with gentle loss rules: missing one day breaks the streak, but you get one "lantern" freeze per week, earned by solving 5 dailies that week.
+- Seven consecutive days complete a "week constellation" frame. Milestones (7, 30, 100) unlock user flair if the subreddit enables it.
+
+### 4.11 Crowd layer (collective joy)
+- Live counter and lanterns: "1,204 redditors unwound together tonight". A small lantern rises on the board for each solve, live, via the realtime channel.
+- After your result: "Reddit called it at 47% on average. You beat 82%." Histogram of guess progress in 10% bins.
+- Untangle heatmap replay: a 6-second time-lapse of where the crowd dragged dots (aggregated, not individual).
+- Wrong-guess wall: the most common or funniest wrong guesses of the day, shown only after you finish. You can upvote one per day. Mods can hide entries.
+
+### 4.12 Tie a Knot (community editor)
+- Tap to place dots, drag from dot to dot to tie a string. Strings cannot cross (invalid strings shake and fade). Undo and redo. Snap-to-grid toggle. Mirror toggle for symmetric drawings.
+- Limits: 8 to 30 dots, connected graph, no crossings, minimum edge length.
+- Fields: answer, 2 to 10 aliases, mood (dawn, rain, night, ember, tide), optional title.
+- The creator must solve their own knot once (scrambled) before publishing. This guarantees it is solvable and gives a first par sample.
+- Publish creates a new custom post authored by the user (`submitCustomPost` with `runAs: 'USER'`). Its splash shows the tangled silhouette and "tied by u/name".
+- Each community knot has its own leaderboard. Highly upvoted community knots enter the Daily queue (section 7.5). Creators see "solved by 312 redditors" on their knot.
+
+### 4.13 Daily content pipeline
+Order of priority for each new day:
+1. A pinned hand-made knot from the seed set, if one is scheduled for that date.
+2. Sunday: the top-voted community knot of the week, if it meets quality checks.
+3. The next knot in the seed queue.
+4. Fallback generator: a procedurally built knot (Delaunay-based planar graph shaped into a recognizable silhouette from the shape library), so the game never runs dry.
+
+Seed set target: 30 hand-made knots before submission (simple, instantly recognizable line drawings: whale, bicycle, house, cat, tree, key, sailboat, umbrella, teapot, lighthouse, guitar, fish, rocket, bird, crown, anchor, snail, mushroom, hot air balloon, moon and star, camera, lamp, castle, butterfly, cup, bridge, cactus, owl, kite, turtle).
+
+### 4.14 Onboarding (first launch)
+- No instruction screen. A 6-dot knot appears with one pulsing hint: a ghost hand dragging one dot. The first crossing clears with a chime.
+- Second hint appears only when needed: "free dots find their way home".
+- Third hint: the Guess button glows when progress passes 30% for the first time: "know what it is? guess early for more points".
+- Tutorial finishes with a mini reveal (a small house) and a one-line card: "a new knot every day. see you tomorrow."
+- Skippable, and never shown again after completion.
+
+### 4.15 End state (result card)
+One card only, containing:
+- The revealed drawing with "tied by u/name".
+- Score with a short animated count-up and the breakdown (Guess, Untangle, Par, On-beat).
+- Headline badge: "Called it at 31%", golf label, and "Perfect cadence" if on-beat.
+- Crowd line: "you beat 82% of today's unwinders".
+- Streak sky preview with the new constellation sliding in.
+- Buttons: Share result (posts a spoiler-free comment as the user), Wrong-guess wall, Calm replay, Tie a knot, Join subreddit (if not a member).
+- Tomorrow teaser: blurred silhouette of tomorrow's knot and its creator, plus a countdown.
+
+Share comment format (no emojis): `Unwind #42 | called it at 31% | birdie | perfect cadence | 812 pts`
+
+### 4.16 Edge cases
+- Logged out: splash and Calm demo only, with a prompt to sign in for ranked play.
+- Leaves mid-attempt: the attempt continues on the server clock. Returning resumes the layout from the last saved snapshot (autosave every move).
+- Two devices: the server start token makes the ranked attempt unique per user per day.
+- Day rollover mid-attempt: the attempt belongs to the day it started. Grace period of 5 minutes past midnight.
+- Empty subreddit (judges): every feature still works with one player. Crowd stats fall back to "you are among the first unwinders today" and show yesterday's stats. Seeded play by teammates fills real data before judging.
+- Audio blocked or muted: every audio cue has a matching visual cue. A small sound toggle is always visible.
+
+### 4.17 Accessibility
+- Crossing state uses colour plus pattern (crossed strings become dashed and pulse), so it is readable for colour-blind players. A high-contrast palette toggle.
+- `prefers-reduced-motion`: drift is instant, lanterns are static, reveal is a crossfade.
+- Touch targets at least 44 px. Dots grow under the finger. Pinch-zoom and two-finger pan on phones.
+- Desktop keyboard: Tab cycles dots, arrow keys nudge, Enter opens Guess.
+- Text contrast meets WCAG AA in both themes.
+
+---
+
+## 5. Art direction (owner: Shawki)
+
+### 5.1 Identity
+- Mood: a quiet evening ritual. Soft dusk light, warm string glow, ink on paper for the reveal. Inspired by the calm, tactile feel of cue-based rhythm games, without copying any game's art.
+- Not Reddit-themed. No Snoo, no orange-red brand look.
+
+### 5.2 Palette (tokens, final values set in `src/client/theme/tokens.ts`)
+| Token | Dark theme | Light theme | Use |
+|---|---|---|---|
+| bg-deep | #0E1220 | #F4EFE6 | Background base |
+| bg-glow | #1B2340 | #FFF8EC | Vignette and radial glow |
+| string-free | per mood | per mood | Untangled strings |
+| string-crossed | #FF6B5A | #D9472F | Crossed strings (plus dashed pattern) |
+| dot | #F5E9D3 | #2A2F45 | Dots |
+| ink | #F5E9D3 | #1E2233 | Reveal line art |
+| text-primary | #F2EDE4 | #1E2233 | Text |
+| accent | #FFC86B | #C77A1A | Highlights, lanterns |
+
+Moods (one per knot, sets string colour, background tint, and musical key):
+| Mood | String colour | Key and feel |
+|---|---|---|
+| dawn | soft gold | C major, warm and bright |
+| rain | pale blue | F Lydian, soft and floating |
+| night | lavender | A minor, slow and gentle |
+| ember | warm coral | D Dorian, cosy |
+| tide | sea green | G Mixolydian, rolling |
+
+### 5.3 Typography
+- Display: a rounded humanist font with character (candidates: Fraunces for numbers and titles, or Recoleta-like free alternative). Body: Inter or Nunito. Final choice must be OFL licensed and self-hosted. Record in `ASSETS.md`.
+- Numbers use tabular figures.
+
+### 5.4 Motion principles
+- Everything eases. No linear tweens. Standard curves: `easeOutCubic` for UI, a spring (stiffness 170, damping 20) for dots, `easeInOutSine` for drift.
+- Dot grab: squash to 1.25 scale with a soft glow ring. Release: overshoot settle.
+- Strings: rendered as verlet ropes with slight slack. Crossed strings jitter subtly. As a string frees, it tightens over 300 ms.
+- Ambient life: slow parallax dust particles, a breathing vignette (8 s cycle).
+- Target 60 fps on mid-range Android phones. Hard budget: 6 ms per frame for game logic and render.
+
+### 5.5 Reveal choreography (about 4 seconds, the wow moment)
+1. 0.0 s: last crossing clears. Time slows (the music swells).
+2. 0.2 s: all dots glide to home with a staggered spring (center out).
+3. 1.2 s: strings straighten and redraw as ink lines with a brush-stroke wipe.
+4. 2.0 s: colour floods the drawing in soft watercolour fills (procedural, region-based).
+5. 2.8 s: the answer word writes in, and "tied by u/name" fades in beneath.
+6. 3.4 s: lanterns burst upward. The result card slides up.
+
+### 5.6 Screens to design
+Inline splash, expanded Daily board, Guess sheet, Reveal, Result card, Streak sky, Wrong-guess wall, Crowd stats panel, Community knots browser, Tie a Knot editor, Tutorial, Settings (sound, contrast, reduced motion), Logged-out state, Error and offline state.
+
+---
+
+## 6. Audio design (owner: Shawki)
+
+### 6.1 Principles
+- Sound is part of the mechanic: the knot is an instrument that gets more in tune as you untangle it.
+- Fully procedural with the Web Audio API. No licensed music. Every knot sounds slightly different.
+- Calm by default. Nothing harsh. Master limiter on the output.
+
+### 6.2 Instruments
+- Harp string: Karplus-Strong pluck. Pre-render a bank of plucks per mood at load time with `OfflineAudioContext` (avoids AudioWorklet issues in webviews), then play buffers.
+- Pad: two detuned sine or triangle oscillators per chord tone, slow attack, through a low-pass filter.
+- Reverb: `ConvolverNode` with a generated impulse response (exponentially decaying noise, 2.5 s).
+- Bell (for chimes and lanterns): FM synthesis, short.
+
+### 6.3 Mapping
+- Each string has a pitch from the knot's scale, chosen by its length (longer string, lower note), quantised to the mood's scale.
+- Dragging a dot plucks its strings, rate-limited to one pluck per string per 120 ms.
+- Crossed strings are detuned by 25 to 40 cents and pass through a soft chorus, giving a gentle shimmer of tension, never ugly.
+- When a string frees, it glides into tune over 200 ms, with a soft ring.
+- Progress drives the mix: the pad gains more chord tones as p rises (1 tone at 0%, the full chord at 100%).
+
+### 6.4 The song (ranked timer)
+- Each knot has a 4-phrase melody of about 90 s at 64 to 80 BPM, generated from a seed and the mood's scale with simple rules (stepwise motion, phrase endings on chord tones, final cadence to the tonic).
+- The melody is played softly by the bell, while the strings and pad respond to the player.
+- Beat grid is exposed to the game for the on-beat finish bonus.
+- Last 10 seconds: a subtle heartbeat pulse in the bass and a slowly rising filter. No ticking clock sounds.
+- On solve: the full melody plays once more on the harp strings, in tempo with the reveal. On time out: a soft descending harp glissando and the knot slackens. It is gentle, not punishing.
+
+### 6.5 Sound effects list
+Dot grab, dot release, string free (per pitch), crossing created, guess open, guess correct (rising arpeggio), guess wrong (soft low pluck), near miss, heart lost, last 10 seconds pulse, reveal swell, lantern rise, score count tick, streak milestone, UI tap, editor dot placed, editor string tied, editor invalid string.
+
+### 6.6 Technical rules
+- Create and resume the `AudioContext` only on the Play tap (user gesture). Handle iOS unlock.
+- Master gain, music gain, and effects gain. Settings toggle persists in local storage.
+- Total audio CPU under 10% on mid-range phones. Cap polyphony at 24 voices.
+
+---
+
+## 7. Architecture (owner: Ahnaf for server and shared, Shawki for client)
+
+### 7.1 Stack
+| Layer | Choice | Why |
+|---|---|---|
+| Platform | Devvit Web (Interactive Posts, inline plus expanded mode) | Required |
+| Language | TypeScript everywhere, strict mode | Shared types between client and server |
+| Build | Vite (from the official Devvit Web template) | Fast, template default |
+| Client UI shell | React (template default) with CSS modules | Screens, sheets, cards |
+| Game renderer | PixiJS v8 (WebGL) with a bloom filter, Canvas 2D fallback | Top-quality glow, 60 fps |
+| Audio | Custom Web Audio engine (no Tone.js, keeps bundle small) | Control and size |
+| Server | Devvit Web server (template default, Express or Hono) | Required |
+| Storage | Devvit Redis (strings, hashes, sorted sets) | Leaderboards, state |
+| Jobs | Devvit Scheduler (cron in `devvit.json`) | Daily post, finalize stats |
+| Live | Devvit Realtime (`connectRealtime` on client, send from server) | Lanterns and counter |
+| Reddit APIs | `submitCustomPost`, `submitComment` (`runAs: 'USER'` where the user acts), flair, post data | Native integration |
+
+Bundle budget: inline splash path under 150 KB gzipped. PixiJS and the audio engine load lazily when entering expanded mode.
+
+### 7.2 Folder structure
+```
+unwind/
+  devvit.json
+  package.json
+  README.md
+  ASSETS.md
+  plan.md
+  research_report.md
+  src/
+    client/
+      main.tsx               app entry, routing between screens
+      screens/               Splash, Board, Guess, Reveal, Result, Sky, Wall, Editor, Tutorial, Settings
+      game/                  Pixi scene, dot and string views, drift animation, input
+      audio/                 engine, harp bank, pad, song player, sfx
+      theme/                 tokens, moods, fonts
+      net/                   typed API client, realtime hook
+      state/                 client store
+    server/
+      index.ts               routes
+      routes/                daily, attempt, guess, solve, stats, knots, editor, share, wall
+      jobs/                  daily-post, finalize-day, refresh-stats
+      services/              knots, attempts, scoring, guesses, flair, realtime
+      redis/                 key builders, typed helpers
+    shared/
+      geometry/              segment intersection, crossing counter, planarity check
+      knot/                  knot format, validation, scrambler, greedy solver, par
+      scoring/               score formulas, golf labels
+      guess/                 normaliser, matcher
+      types.ts               API contracts
+  content/
+    seeds/                   hand-made knots as JSON
+    shapes/                  shape library for the fallback generator
+  tools/
+    knot-editor-cli/         validate, scramble, compute par for seed knots
+  tests/
+```
+
+### 7.3 Data model: Knot JSON
+```ts
+type Knot = {
+  id: string;                 // "k_2026-12-09" for daily, "c_<postId>" for community
+  number?: number;            // daily number, e.g. 42
+  answer: string;             // server only until solved or guessed
+  aliases: string[];          // server only
+  close?: string[];           // near-miss words, server only
+  mood: 'dawn' | 'rain' | 'night' | 'ember' | 'tide';
+  creator: { username: string; userId?: string };
+  home: { id: number; x: number; y: number }[];   // normalised 0..1, server only, revealed per dot
+  edges: [number, number][];
+  scrambled: { id: number; x: number; y: number }[]; // starting layout sent to client
+  startCrossings: number;
+  par: number;
+  seed: number;               // drives melody generation
+  bpm: number;
+  createdAt: string;
+};
+```
+
+### 7.4 Redis keys
+| Key | Type | Content |
+|---|---|---|
+| `knot:{knotId}` | string (JSON) | Full knot |
+| `daily:{yyyy-mm-dd}` | string | knotId for that day |
+| `daily:queue` | list | Upcoming seed knotIds |
+| `attempt:{knotId}:{userId}` | hash | startToken, startedAt, layout snapshot, moves, hearts, guessP, solvedAt, score |
+| `lb:{knotId}` | sorted set | userId by sort score (encodes score and tie-breakers) |
+| `stats:{knotId}` | hash | solves, guessHist bins, avgGuessP, timeouts |
+| `wrong:{knotId}` | sorted set | normalised wrong guess by count |
+| `wrongvotes:{knotId}` | sorted set | wrong guess by votes |
+| `voted:{knotId}:{userId}` | string | which wrong guess they voted for |
+| `user:{userId}` | hash | streak, best streak, last day played, freezes, tutorialDone, settings |
+| `sky:{userId}` | list | knotIds solved (for streak sky) |
+| `heat:{knotId}` | hash | coarse grid cell to drag count |
+| `community:week:{isoWeek}` | sorted set | community knotId by upvotes snapshot |
+
+### 7.5 Scheduler jobs (`devvit.json`)
+| Task | Cron (UTC) | Endpoint | Does |
+|---|---|---|---|
+| daily-post | `0 0 * * *` | `/internal/cron/daily-post` | Pick today's knot (section 4.13), create the Daily Knot post with splash, pin it, set `daily:{date}` |
+| finalize-day | `5 0 * * *` | `/internal/cron/finalize-day` | Freeze yesterday's stats, update streaks for missed users lazily, refresh flair milestones |
+| refresh-stats | `*/10 * * * *` | `/internal/cron/refresh-stats` | Recompute averages and histograms, snapshot community upvotes |
+
+Also a moderator menu action "Post today's knot now" for manual recovery.
+
+### 7.6 Scrambler and solver (shared, Ahnaf)
+- Scramble: place dots on a circle in a random permutation (classic maximum-tangle start), then apply small jitter. Retry seeds until `startCrossings` is in the weekday band (section 4.9) and no dot sits exactly on a string.
+- Greedy solver: moves the dot whose relocation home removes the most crossings, ties by lowest id. Returns move count, used for par.
+- Planarity validator: checks the home layout for zero crossings, connectivity, N and M limits, minimum edge length, and minimum angle between strings at a dot.
+
+### 7.7 Crossing counter (shared, Ahnaf)
+- Proper segment intersection test with orientation predicates and an epsilon, skipping pairs that share a dot.
+- Naive O(M^2) is fine for M up to about 60 (under 2,000 pairs). Incremental update: when one dot moves, only recheck its strings against all others (O(deg x M)).
+- Same code runs on client (live feedback) and server (verification).
+
+### 7.8 Anti-cheat and integrity
+- Client never receives `answer`, `aliases`, or `home` up front.
+- `POST /api/attempt/start` issues a start token and server timestamp. One ranked attempt per user per knot.
+- `POST /api/attempt/move-batch` (every 2 s or on dot free): client sends the current layout. Server recomputes crossings and returns `home` coordinates only for dots that are free in that layout. This powers emergence while keeping the picture hidden.
+- `POST /api/guess` includes the current layout. The server computes p itself from the layout, so the client cannot lie about progress.
+- `POST /api/attempt/solve` includes the final layout and the move log. The server checks zero crossings, move count against the log, and elapsed time against server time. Implausible values (for example under 3 s) are rejected.
+- Rate limits per user on guess and move-batch.
+
+### 7.9 API endpoints (client to server)
+| Method and path | Body | Returns |
+|---|---|---|
+| `GET /api/init` | none | user (username, streak, tutorialDone, settings), today's knot public data (scrambled, edges, mood, creator, number, par, bpm, seed), attempt state if any, tomorrow teaser |
+| `POST /api/attempt/start` | `{ knotId, mode }` | `{ startToken, serverTime }` |
+| `POST /api/attempt/move-batch` | `{ startToken, layout, movesSoFar }` | `{ crossings, p, homes: {id,x,y}[] }` |
+| `POST /api/guess` | `{ startToken, text, layout }` | `{ result: 'correct' or 'wrong' or 'close', p, points?, heartsLeft, answer? }` |
+| `POST /api/attempt/solve` | `{ startToken, layout, moveLog, releaseBeatOffsetMs }` | `{ score breakdown, rank, percentile, answer, home, streak, sky }` |
+| `GET /api/stats/:knotId` | none | crowd stats, histogram, heat grid, solve count |
+| `GET /api/wall/:knotId` | none | top wrong guesses (only after the user finished) |
+| `POST /api/wall/vote` | `{ knotId, guess }` | ok |
+| `POST /api/share` | `{ knotId }` | posts the spoiler-free comment as the user |
+| `GET /api/leaderboard/:knotId` | none | top 50 plus the user's rank |
+| `GET /api/sky` | none | the user's constellations |
+| `POST /api/editor/validate` | `{ home, edges }` | errors or ok with startCrossings and par estimate |
+| `POST /api/editor/publish` | `{ knot fields, selfSolveProof }` | creates the community post as the user, returns post URL |
+| `GET /api/community` | `?sort=top or new` | community knot list |
+
+### 7.10 Realtime
+- Channel per knot: `knot_{knotId}` (no colon characters allowed in channel names).
+- Server sends `{ type: 'solve', count }` on each solve, and `{ type: 'stats', avgGuessP }` every refresh.
+- Client throttles lantern spawns to 3 per second.
+
+### 7.11 Permissions in `devvit.json`
+Redis, scheduler, realtime, Reddit API (submit posts and comments, flair), user actions (`SUBMIT_COMMENT`, submit post as user). Request only what is needed.
+
+### 7.12 Settings (subreddit, for mods)
+Enable flair milestones (default on), enable wrong-guess wall (default on), daily post time offset (default 00:00 UTC), allow community knots into the Daily queue (default on).
+
+---
+
+## 8. Content production (owner: Shawki for art, Ahnaf for tooling, Ashfaq for QA)
+- [ ] Build 30 seed knots in the in-game editor or the CLI, each with answer, aliases, mood.
+- [ ] Each seed passes the validator, gets par from the solver, and is playtested by at least 2 members.
+- [ ] Order the first 14 days in the queue by the weekday difficulty curve.
+- [ ] Shape library for the fallback generator (at least 20 silhouettes).
+
+---
+
+## 9. Contracts between members
+- `src/shared/types.ts` is owned by Ahnaf. Shawki consumes it. Any change is announced in the team chat and noted in the Progress Log.
+- `src/shared/geometry` exposes: `countCrossings(nodes, edges)`, `crossingPairs(nodes, edges)`, `isFree(nodeId, nodes, edges)`, `moveAndUpdate(state, nodeId, x, y)`.
+- `src/shared/knot` exposes: `validateKnot`, `scramble(home, edges, seed, band)`, `greedySolve`, `computePar`.
+- `src/shared/scoring` exposes: `scoreAttempt(input)`, `golfLabel(moves, par)`.
+- Client audio engine exposes events the game calls: `onGrab`, `onRelease`, `onStringFree(stringId)`, `onCrossingCreated`, `onProgress(p)`, `onGuessResult(kind)`, `onSolve()`, `onTimeout()`, and `getBeatGrid()`.
+- Mock server: Ahnaf provides a local mock of all endpoints (fixtures) on day 1 so Shawki is never blocked.
+
+---
+
+## 10. Quality bar (Definition of Done for any feature)
+- Works on: Reddit iOS app, Reddit Android app, desktop Chrome, desktop Safari or Firefox. Inline and expanded mode.
+- Looks right in light and dark mode.
+- 60 fps on a mid-range Android phone during play. No layout shift. Fits the viewport with no scroll.
+- Every action has visual and audio feedback. No dead taps.
+- No console errors. Handles network failure with a friendly retry.
+- Copy follows the rules (no em dashes, no emojis, short, warm).
+- Reviewed by one other member.
+
+---
+
+## 11. Milestones
+| Tier | Goal | Target (UTC) |
+|---|---|---|
+| T0 | Repo, template, app uploaded, playtest subreddit live, mock server | 5 Dec end of day |
+| T1 | Core playable: drag, crossings, emergence, solve, basic reveal, harp plucks | 6 Dec midday |
+| T2 | Daily loop end to end: server attempts, guessing, scoring, result card, scheduler post | 6 Dec end of day |
+| T3 | Top-tier visuals and audio: full art direction, song, reveal choreography | 7 Dec midday |
+| T4 | Community and crowd: editor, community posts, lanterns, stats, wall, streak sky, flair | 7 Dec end of day |
+| T5 | Hardening: device matrix, performance, calibration, 30 seed knots, bug bash | 8 Dec 20:00 UTC (code freeze) |
+| T6 | Submission: README, Devpost story, media, video, final checks, submit | 9 Dec 01:00 UTC (1 hour buffer before the deadline) |
+
+---
+
+## 12. Task lists by tier and member
+
+### T0 Setup
+**M1 Shawki**
+- [ ] Create the public GitHub repo from the Devvit Web template (React), add all members as collaborators
+- [ ] Set up the folder structure in section 7.2, lint and format config, TypeScript strict
+- [ ] Choose and self-host fonts, create `ASSETS.md`
+- [ ] Create theme tokens and mood definitions (section 5.2)
+
+**M2 Ashfaq**
+- [ ] Create the test subreddit (public), install the app, configure flair and rules
+- [ ] Set up the playtest group (all 3 members plus 3 to 5 friends) and a bug tracker (GitHub Issues with labels: bug, polish, blocker)
+- [ ] Write the device test matrix document (section 13.2)
+
+**M3 Ahnaf**
+- [ ] Register the Devvit app name, first upload, confirm `devvit playtest` works
+- [ ] Write `src/shared/types.ts` with all API contracts (section 7.9)
+- [ ] Ship the mock server with fixtures for every endpoint
+- [ ] Redis key helpers (section 7.4)
+
+### T1 Core playable
+**M1 Shawki**
+- [ ] Pixi scene: board, dots, strings rendered from a knot fixture, responsive to viewport
+- [ ] Input: drag with pointer events, touch and mouse, dot enlarge under finger, pinch-zoom and pan
+- [ ] Live crossing visuals using the shared crossing counter (crossed strings red and dashed, free strings mood colour)
+- [ ] Emergence drift animation driven by `homes` from move-batch (with validation from shared geometry)
+- [ ] Basic reveal (dots to home, strings to ink) and a placeholder-free solved state
+- [ ] Audio engine v1: AudioContext unlock, harp pluck bank, pluck on drag, detune on crossed strings
+
+**M2 Ashfaq**
+- [ ] Integrate client with mock server, then with real server as endpoints land
+- [ ] First playtest of core feel, write a feel report (drag weight, drift speed, readability)
+- [ ] Set up a performance capture routine (Chrome DevTools on an Android device)
+
+**M3 Ahnaf**
+- [ ] Geometry: segment intersection, crossing counter, incremental update, `isFree`
+- [ ] Unit tests for geometry (collinear, shared endpoints, touching, near-parallel)
+- [ ] Knot validator, scrambler with weekday bands, greedy solver, par
+- [ ] CLI tool: validate, scramble, compute par for seed knot JSON files
+
+### T2 Daily loop end to end
+**M1 Shawki**
+- [ ] Splash screen (inline): silhouette, date, number, creator, streak, Play button that opens expanded mode
+- [ ] Guess sheet UI with keyboard, hearts, correct, wrong, and near-miss feedback
+- [ ] Song timer UI (a thin glowing arc, not a number countdown) and the last 10 seconds pulse
+- [ ] Result card v1 with score breakdown and buttons
+- [ ] Tutorial flow (section 4.14)
+
+**M2 Ashfaq**
+- [ ] End-to-end test: start, move, guess, solve, result, on a phone and desktop
+- [ ] Verify one-attempt-per-day, resume after leaving, day rollover grace
+- [ ] Logged-out and error state checks
+
+**M3 Ahnaf**
+- [ ] Identity: read user from Devvit context on every request, handle logged-out
+- [ ] Endpoints: init, attempt start, move-batch (with per-dot home reveal), guess, solve
+- [ ] Guess normaliser and matcher with aliases, near miss, and profanity filter
+- [ ] Scoring service (section 4.6) and leaderboard sort-score encoding with tie-breakers
+- [ ] Scheduler: daily-post with splash and pinning, finalize-day, refresh-stats
+- [ ] Moderator menu action "Post today's knot now"
+- [ ] Streak logic with weekly freeze
+
+### T3 Top-tier visuals and audio
+**M1 Shawki**
+- [ ] Full art pass on every screen in both themes, five moods
+- [ ] Verlet rope strings with slack and tightening
+- [ ] Bloom, vignette breathing, dust particles, dot squash and glow
+- [ ] Reveal choreography exactly as section 5.5, including watercolour fills
+- [ ] Song generator (seeded 4-phrase melody per mood) and beat grid
+- [ ] Pad that fills with chord tones as progress rises, reverb, master limiter
+- [ ] Full sound effects list (section 6.5)
+- [ ] Reduced-motion and high-contrast variants
+
+**M2 Ashfaq**
+- [ ] Polish review: list every rough edge (spacing, timing, sound balance) with screenshots
+- [ ] Audio checks on iOS and Android Reddit apps (unlock, latency, mute switch)
+- [ ] Frame-time profiling on a mid-range phone, report hotspots
+
+**M3 Ahnaf**
+- [ ] On-beat finish verification on the server (beat grid from seed and bpm)
+- [ ] Generate and store the melody seed and bpm per knot
+- [ ] Realtime channel: send solve and stats events
+
+### T4 Community and crowd
+**M1 Shawki**
+- [ ] Lanterns rising live from realtime events, with throttling
+- [ ] Crowd panel: average guess point, "you beat X%", histogram
+- [ ] Heatmap time-lapse replay
+- [ ] Wrong-guess wall with one vote per day
+- [ ] Streak sky screen with constellations and milestones
+- [ ] Tie a Knot editor UI (place, tie, undo, snap, mirror, mood, answer and aliases, self-solve test, publish)
+- [ ] Community knots browser
+- [ ] Share button and tomorrow teaser
+
+**M2 Ashfaq**
+- [ ] Seed the test subreddit: each playtester plays dailies and publishes at least 2 community knots
+- [ ] Test the editor for invalid shapes, huge shapes, and duplicate submissions
+- [ ] Test realtime under several simultaneous players
+
+**M3 Ahnaf**
+- [ ] Stats aggregation, histogram bins, heat grid accumulation
+- [ ] Wrong-guess storage, voting, mod hide
+- [ ] Editor validate and publish endpoints (community post as the user, own leaderboard)
+- [ ] Weekly community pick into the Daily queue
+- [ ] Share endpoint (spoiler-free comment as the user)
+- [ ] Flair milestones (respecting subreddit settings)
+- [ ] Fallback knot generator from the shape library
+
+### T5 Hardening and calibration
+**M1 Shawki**
+- [ ] Fix all polish issues from Ashfaq's review
+- [ ] Bundle size check (inline path under 150 KB gzipped), lazy loading verified
+- [ ] Final copy pass against the rules
+- [ ] Draw the remaining seed knots (to reach 30)
+
+**M2 Ashfaq**
+- [ ] Full device matrix pass (section 13.2), log results
+- [ ] Difficulty calibration: median solve time per seed knot, adjust par and bands
+- [ ] Bug bash with the playtest group, triage, verify fixes
+- [ ] Load test: 50 simulated solves in a minute
+- [ ] Confirm the scheduler posts correctly across at least one real midnight UTC
+
+**M3 Ahnaf**
+- [ ] Anti-cheat checks and rate limits, reject implausible solves
+- [ ] Error handling and retries on every endpoint
+- [ ] Redis data cleanup policy (TTL on attempts older than 30 days)
+- [ ] Final upload of the release build, install on the test subreddit
+
+### T6 Submission
+**M1 Shawki**
+- [ ] `README.md` in the repo root: what UNWIND is, how to play, features, modes, scoring, community knots, tech overview, how to run locally
+- [ ] Devpost story (follow `devpostStoryRule.md` in Desktop), every section of the form, sources section
+- [ ] Posters for key ideas (how to play, the reveal, the crowd layer, architecture) in the brand style, plus GIFs and screenshots
+- [ ] Gallery images for Devpost (at least 5)
+- [ ] Each member submits the Devvit feedback survey
+
+**M2 Ashfaq**
+- [ ] Record gameplay footage (phone and desktop, both themes, with sound)
+- [ ] Edit the demo video under 60 seconds (script in section 14), captions, upload to YouTube as public
+- [ ] Final submission checklist (section 3) verified item by item
+- [ ] Submit on Devpost with at least 1 hour of buffer
+
+**M3 Ahnaf**
+- [ ] Make sure the app listing page is complete (name, description, icon, screenshots)
+- [ ] Make sure the test subreddit is public, has today's knot pinned, several community knots, and real activity
+- [ ] Freeze the production data so judges see a healthy state
+
+---
+
+## 13. Testing plan (owner: Ashfaq)
+
+### 13.1 Test types
+- Unit: geometry, validator, scrambler, solver, scoring, guess matcher (Ahnaf writes, Ashfaq reviews coverage).
+- Integration: API flows against a playtest install.
+- Manual: the full session on real devices, every screen, both themes, sound on and off.
+- Playtests: at least 3 rounds with people who have never seen the game. Record time to first move, time to understand guessing, solve time, and quotes.
+
+### 13.2 Device matrix
+| Device | App or browser | Inline | Expanded | Audio | Result |
+|---|---|---|---|---|---|
+| iPhone (recent iOS) | Reddit app | | | | |
+| Mid-range Android | Reddit app | | | | |
+| Android | Chrome mobile web | | | | |
+| Windows | Chrome desktop | | | | |
+| macOS | Safari desktop | | | | |
+| Any | Firefox desktop | | | | |
+
+### 13.3 Must-pass scenarios
+- First launch tutorial completes in under 30 seconds.
+- Ranked attempt: correct guess at about 30%, solve before song ends, result card correct.
+- Three wrong guesses lock guessing, solve still possible.
+- Time out, then finish, then reveal plays, untangle points are 0.
+- Leave and return mid-attempt resumes.
+- Second device cannot start a second ranked attempt.
+- Logged out sees splash and Calm demo.
+- Editor rejects crossing strings and fewer than 8 dots, publish creates a post.
+- Midnight UTC creates the new Daily Knot post.
+
+---
+
+## 14. Demo video script (under 60 seconds, owner: Ashfaq, copy by Shawki)
+| Time | Shot |
+|---|---|
+| 0 to 6 s | Cold open on the wow: the last crossing clears, strings sing, the knot snaps into a whale, ink floods in. Title card "UNWIND". |
+| 6 to 16 s | The feed: tap the Daily Knot post, drag dots, crossing strings glow red, free strings ring and drift home. |
+| 16 to 26 s | The picture emerges, the player guesses "whale" at 31%, big moment, "called it at 31%". |
+| 26 to 34 s | Song timer and the on-beat finish, result card with birdie and crowd line "you beat 82%". |
+| 34 to 44 s | Community: lanterns rising live, the wrong-guess wall, the streak sky. |
+| 44 to 54 s | Tie a Knot: draw a bicycle, publish, it becomes a post that others solve. |
+| 54 to 60 s | "a new knot every day" and the subreddit name. |
+
+---
+
+## 15. Risks and mitigations
+| Risk | Mitigation | Owner |
+|---|---|---|
+| Emergence feels unfair (picture too obvious too early, or never visible) | Tune drift and settle thresholds with playtests, cap emergence until 25% progress | Ahnaf, Ashfaq |
+| Audio latency or unlock issues in the Reddit iOS webview | Pre-rendered buffers, unlock on Play tap, every cue also visual | Shawki |
+| Performance on low-end Android | Pixi with capped particles, quality tiers that auto-downgrade bloom | Shawki, Ashfaq |
+| Fiddly on small screens | Max about 24 dots daily, enlarge-under-finger, pinch-zoom | Shawki |
+| Cold start in the test subreddit | Seeded play and community knots, graceful single-player crowd copy | Ashfaq |
+| Scheduler fails at midnight | Mod menu "Post today's knot now", alert check by Ashfaq | Ahnaf |
+| Seen as "just an untangle game" | Lead every surface with the reveal and the guess race | Shawki |
+| Last-minute submission problems | Code freeze 6 hours before the deadline, submit 1 hour early | Ashfaq |
+
+---
+
+## 16. Decision log
+| Date (UTC) | Decision | Why |
+|---|---|---|
+| 2026-12-05 | NICHE (rarity-scored answers) dropped | Would read as a Krillion clone at first glance |
+| 2026-12-05 | Untangle concept chosen, with hidden redditor drawings | No daily, Reddit, or hidden-picture version found in prior art |
+| 2026-12-05 | Renamed to UNWIND, strings are harp strings, procedural audio | Melatonin-level calm and feel, no licensing risk |
+| 2026-12-05 | v2: guess-the-picture-early is the scoring core, song timer ranked mode plus Calm mode | Virality recipe: tension, play-along, brag, risk and reward |
+| 2026-12-05 | Home positions revealed per free dot by the server | Keeps the picture secret, prevents cheating |
+
+---
+
+## 17. Progress log
+Add newest entries at the bottom. Format: `YYYY-MM-DD HH:MM UTC | name | what was done | next | blockers`.
+
+- 2026-12-05 | Shawki (with research help) | Researched the hackathon rules, judging, six past Reddit hackathons and their winners, trends (Krillion, Melatonin, streamer virality). Killed NICHE, Jenga, crowd-guess, chart-drawing, collaborative puzzle, and split-clue ideas after prior-art checks. Locked UNWIND v2. Wrote this plan. | Next: T0 setup for all members. | Blockers: none.
+- 2026-12-05 | Shawki | Made a concept prototype canvas (playable whale knot plus three-stage visual): https://claude.ai/artifact/59BXa3KtjvrYnEGMYhLaDm . Created the public repo https://github.com/ahammadshawki8/unwind (empty). | Next: scaffold the Devvit Web template into the repo, add Ashfaq and Ahnaf as collaborators. | Blockers: need Ashfaq's and Ahnaf's GitHub usernames.
+
+---
+
+## 18. Open questions
+- Final Devvit app name and subreddit name availability (Ahnaf, Ashfaq).
+- Final display font choice (Shawki).
+- Flair permissions: confirm the app can set user flair in the test subreddit as configured (Ahnaf).
+- Does `submitCustomPost` with `runAs: 'USER'` show the user as the post author in all clients? Verify on day 1 (Ahnaf).
+
+---
+
+## 19. Glossary
+- Knot: one puzzle, a graph of dots and strings.
+- Dot: a node you can drag.
+- String: a straight edge between two dots.
+- Crossing: two strings that intersect without sharing a dot.
+- Free dot: a dot with no crossed strings.
+- Home: a dot's position in the original drawing.
+- Emergence: free dots drifting home so the picture appears.
+- Progress (p): share of starting crossings removed.
+- Par: target move count from the solver.
+- Daily Knot: the one shared ranked knot of the day.
+- Calm mode: untimed, unranked play.
+- Streak sky: personal collection of solved knots as constellations.
+- Lanterns: live visual for other players' solves.

@@ -3,12 +3,34 @@ import './styles/unwind.css';
 
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { InitResponse } from '../shared/api';
+import { getShareData } from '@devvit/web/client';
+import type { ChallengeData, InitResponse } from '../shared/api';
 import { GameScreen } from './GameScreen';
 import { connectApi, type UnwindApi } from './net/api';
 import { audio } from './audio/engine';
 import { applyTheme, preferredTheme, prefersReducedMotion, THEMES } from './theme/tokens';
 import { IntroScene } from './ui/IntroScene';
+
+/** A challenge from a shared link (getShareData on Reddit, ?challenge= in the preview). Untrusted: validated. */
+const readChallenge = (isMock: boolean, knotId: string): ChallengeData | null => {
+  try {
+    let raw: string | undefined;
+    if (isMock) {
+      const p = new URLSearchParams(location.search).get('challenge');
+      raw = p ? atob(p) : undefined;
+    } else {
+      raw = getShareData() ?? undefined;
+    }
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Partial<ChallengeData>;
+    if (d.type !== 'challenge' || typeof d.from !== 'string' || typeof d.score !== 'number') return null;
+    if (!/^[A-Za-z0-9_-]{2,24}$/.test(d.from) || d.score < 0 || d.score > 1000) return null;
+    if (d.knotId !== knotId) return null;
+    return { type: 'challenge', from: d.from, score: Math.round(d.score), calledAtP: typeof d.calledAtP === 'number' ? d.calledAtP : null, knotId };
+  } catch {
+    return null;
+  }
+};
 
 const App = () => {
   const [conn, setConn] = useState<{ api: UnwindApi; init: InitResponse } | null>(null);
@@ -31,7 +53,7 @@ const App = () => {
   return (
     <>
       {conn ? (
-        <GameScreen api={conn.api} init={conn.init} />
+        <GameScreen api={conn.api} init={conn.init} challenge={readChallenge(conn.api.isMock, conn.init.knot.id)} />
       ) : (
         <>
           <div className="table" />

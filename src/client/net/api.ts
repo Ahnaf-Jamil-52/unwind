@@ -1,4 +1,10 @@
+import { connectRealtime } from '@devvit/web/client';
 import type {
+  AcceptChallengeRequest,
+  NotificationsRequest,
+  NotificationsResponse,
+  PresenceMessage,
+  SubscribeResponse,
   FriendRequest,
   FriendResponse,
   LeaderboardRequest,
@@ -26,6 +32,11 @@ export type UnwindApi = {
   share(knotId: string): Promise<ShareResponse>;
   leaderboard(req: LeaderboardRequest): Promise<LeaderboardResponse>;
   setFriend(req: FriendRequest): Promise<FriendResponse>;
+  acceptChallenge(req: AcceptChallengeRequest): Promise<FriendResponse>;
+  setNotifications(req: NotificationsRequest): Promise<NotificationsResponse>;
+  subscribe(): Promise<SubscribeResponse>;
+  /** Live count of players on this knot. Returns an unsubscribe function. */
+  watchPresence(knotId: string, onCount: (playing: number) => void): () => void;
 };
 
 const json = async <T>(path: string, body?: unknown): Promise<T> => {
@@ -49,6 +60,36 @@ const serverApi: UnwindApi = {
   leaderboard: (req) =>
     json<LeaderboardResponse>(`/api/leaderboard/${encodeURIComponent(req.knotId)}?scope=${req.scope}&period=${req.period}`),
   setFriend: (req) => json<FriendResponse>('/api/friends', req),
+  acceptChallenge: (req) => json<FriendResponse>('/api/challenge/accept', req),
+  setNotifications: (req) => json<NotificationsResponse>('/api/notifications', req),
+  subscribe: () => json<SubscribeResponse>('/api/subscribe', {}),
+  watchPresence: (knotId, onCount) => {
+    // Heartbeat keeps this player counted; the server broadcasts counts on the realtime channel.
+    let stopped = false;
+    const beat = () =>
+      json<PresenceMessage>('/api/presence', { knotId })
+        .then((m) => !stopped && onCount(m.playing))
+        .catch(() => undefined);
+    void beat();
+    const id = window.setInterval(beat, 20000);
+    let conn: { disconnect: () => void } | null = null;
+    try {
+      conn = connectRealtime({
+        channel: `presence_${knotId}`,
+        onMessage: (data) => {
+          const m = data as PresenceMessage;
+          if (!stopped && m && m.type === 'presence') onCount(m.playing);
+        },
+      });
+    } catch {
+      // Realtime unavailable: the heartbeat still updates the count.
+    }
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+      conn?.disconnect();
+    };
+  },
 };
 
 const forcedMock = import.meta.env.VITE_UNWIND_MOCK === '1';

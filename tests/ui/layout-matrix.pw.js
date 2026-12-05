@@ -21,7 +21,23 @@ async (page) => {
           const b = el.getBoundingClientRect();
           return { l: b.left, t: b.top, r: b.right, b: b.bottom };
         };
+        // Any button whose text wraps onto a second line is a failure.
+        const wrapped = [...document.querySelectorAll('button')].filter((b) => {
+          const st = getComputedStyle(b);
+          if (st.display === 'none' || b.offsetParent === null || !b.textContent.trim()) return false;
+          // Measure text only: each text node must sit on a single line.
+          const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!n.textContent.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+            if (lines.size > 1) return true;
+          }
+          return false;
+        }).map((b) => b.textContent.trim());
         return {
+          wrapped,
           vw: innerWidth,
           vh: innerHeight,
           top: r('.topbar'),
@@ -40,6 +56,7 @@ async (page) => {
         if (out(k)) problems.push(`${phase}: panel ${k.cls} off screen`);
       });
       if (hit(res.top, res.board)) problems.push(`${phase}: topbar overlaps board`);
+      res.wrapped.forEach((t) => problems.push(`${phase}: button text wraps: ${t}`));
       if (out(res.board)) problems.push(`${phase}: board off screen`);
       if (res.board && res.board.r - res.board.l < 180) problems.push(`${phase}: board too small (${Math.round(res.board.r - res.board.l)}px)`);
     };

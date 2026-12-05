@@ -1,8 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
-import type { InitResponse, SolveResponse } from '../../shared/api';
+import type { ChallengeData, InitResponse, SolveResponse } from '../../shared/api';
 import { formatDate, pct, withArticle } from './format';
-import { BoardIcon, CalendarIcon, ClockIcon, CloseIcon, GuessDot, PlayIcon, RefreshIcon, ShareIcon, UserIcon } from './icons';
+import { BellIcon, CalendarIcon, ClockIcon, CloseIcon, GuessDot, UserIcon } from './icons';
 
+
+// ---------- Small shared pieces ----------
+
+/** Live "N playing now" with a softly pulsing dot. */
+export const LiveCount = ({ n }: { n: number }) => (
+  <span className="live">
+    <span className="live-dot" aria-hidden="true" />
+    {n.toLocaleString('en-US')} playing now
+  </span>
+);
+
+/** Accessible on/off switch with a short label. */
+export const Toggle = ({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) => (
+  <button className={`toggle ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} onClick={() => onChange(!on)}>
+    <BellIcon size={16} />
+    <span>{label}</span>
+    <span className="toggle-track" aria-hidden="true">
+      <span className="toggle-knob" />
+    </span>
+  </button>
+);
 
 // ---------- Start card ----------
 
@@ -11,13 +32,28 @@ type StartCardProps = {
   onStart: (mode: 'ranked' | 'calm') => void;
   busy: boolean;
   leaving?: boolean;
+  challenge: ChallengeData | null;
+  playingNow: number;
+  reminder: boolean;
+  onReminder: (on: boolean) => void;
 };
 
-export const StartCard = ({ init, onStart, busy, leaving = false }: StartCardProps) => {
-  const { knot, attempt } = init;
+export const StartCard = ({ init, onStart, busy, leaving = false, challenge, playingNow, reminder, onReminder }: StartCardProps) => {
+  const { knot, attempt, user } = init;
+  const guest = !user.username;
   const done = attempt?.solved && attempt.mode === 'ranked';
   return (
     <div className={`surface start-card ${leaving ? 'is-leaving' : ''}`} role="region" aria-labelledby="start-title">
+      {challenge && (
+        <p className="challenge">
+          <span className="lb-avatar is-small" aria-hidden="true">
+            {challenge.from.charAt(0).toUpperCase()}
+          </span>
+          <span>
+            <b>u/{challenge.from}</b> challenged you. Beat <b>{challenge.score}</b>.
+          </span>
+        </p>
+      )}
       <p className="meta">
         <span className="with-icon">
           <CalendarIcon size={15} /> {formatDate(knot.date)}
@@ -25,15 +61,22 @@ export const StartCard = ({ init, onStart, busy, leaving = false }: StartCardPro
         <span className="with-icon">
           <UserIcon size={15} /> u/{knot.creator}
         </span>
+        <LiveCount n={playingNow} />
       </p>
       <h1 className="title" id="start-title">
         Knot No. {knot.number}
       </h1>
-      {done && attempt?.score ? (
+      {guest ? (
+        <>
+          <p className="body">Untangle the threads and find the hidden picture. Sign in to Reddit to save your score and streak.</p>
+          <button className="btn is-primary is-wide" disabled={busy} onClick={() => onStart('calm')}>
+            Play
+          </button>
+        </>
+      ) : done && attempt?.score ? (
         <>
           <p className="body">You scored {attempt.score.total} today.</p>
           <button className="btn is-primary is-wide" disabled={busy} onClick={() => onStart('calm')}>
-            <RefreshIcon />
             Play again, untimed
           </button>
         </>
@@ -41,15 +84,14 @@ export const StartCard = ({ init, onStart, busy, leaving = false }: StartCardPro
         <>
           <p className="body">Untangle the threads. Guess the picture early for more points.</p>
           <button className="btn is-primary is-wide" disabled={busy} onClick={() => onStart('ranked')}>
-            <PlayIcon />
             Start
           </button>
           <button className="btn is-text" disabled={busy} onClick={() => onStart('calm')}>
-            <ClockIcon size={16} />
             Play without a timer
           </button>
         </>
       )}
+      {!guest && <Toggle on={reminder} label="Daily reminder" onChange={onReminder} />}
     </div>
   );
 };
@@ -167,9 +209,12 @@ type ResultCardProps = {
   onCalm: () => void;
   onBoard: () => void;
   shared: boolean;
+  challenge: ChallengeData | null;
+  isMember: boolean;
+  onJoin: () => void;
 };
 
-export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared }: ResultCardProps) => {
+export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, challenge, isMember, onJoin }: ResultCardProps) => {
   const score = solve.score;
   const total = useCountUp(score?.total ?? 0);
   const countdown = useCountdown(init.tomorrow.startsAt);
@@ -193,7 +238,16 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared }: Re
         </h2>
       )}
       <p className="body">{summary}</p>
-      {solve.percentile !== null && <p className="body is-muted">Better than {pct(solve.percentile)} of today's players.</p>}
+      {challenge && score ? (
+        <p className={`h2h ${score.total >= challenge.score ? 'is-win' : ''}`}>
+          {score.total >= challenge.score
+            ? `You beat u/${challenge.from} by ${score.total - challenge.score}.`
+            : `u/${challenge.from} wins by ${challenge.score - score.total}. Rematch tomorrow?`}
+        </p>
+      ) : (
+        solve.percentile !== null && <p className="body is-muted">Better than {pct(solve.percentile)} of today's players.</p>
+      )}
+      {solve.newFlair && <p className="flair">New flair: {solve.newFlair}</p>}
 
       {score && (
         <>
@@ -226,22 +280,24 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared }: Re
       <div className="actions">
         {score && (
           <button className="btn is-primary" onClick={onShare}>
-            <ShareIcon size={18} />
             {shared ? 'Shared' : 'Share'}
           </button>
         )}
         <button className="btn is-secondary" onClick={onBoard}>
-          <BoardIcon size={18} />
           Leaderboard
         </button>
       </div>
+      {!isMember && init.user.username && (
+        <button className="btn is-text join" onClick={onJoin}>
+          Join r/{init.community} for tomorrow's knot
+        </button>
+      )}
       <p className="meta is-center">
         <span className="with-icon">
           <ClockIcon size={15} /> Next knot in {countdown}
         </span>
         <span aria-hidden="true">/</span>
         <button className="btn is-text is-inline-meta" onClick={onCalm}>
-          <RefreshIcon size={15} />
           Play again, untimed
         </button>
       </p>

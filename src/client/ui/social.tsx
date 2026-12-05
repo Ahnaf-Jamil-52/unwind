@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { InitResponse, LeaderEntry, LeaderboardPeriod, LeaderboardResponse, LeaderboardScope, ScoreBreakdown } from '../../shared/api';
 import type { UnwindApi } from '../net/api';
 import { pct, shareLine } from './format';
-import { useState as useLocalState, type JSX } from 'react';
-import { CloseIcon, CommentIcon, CopyIcon, EyeOffIcon, GlobeIcon, LinkIcon, UserCheckIcon, UserIcon, UserPlusIcon, UsersIcon } from './icons';
+import { useState as useLocalState } from 'react';
+import { CloseIcon, EyeOffIcon, UserCheckIcon, UserPlusIcon } from './icons';
 
 // ---------- Share ----------
 
@@ -44,11 +44,12 @@ type ShareSheetProps = {
   score: ScoreBreakdown;
   isMock: boolean;
   onPost: () => Promise<boolean>;
+  onChallenge: () => void;
   onClose: () => void;
   say: (text: string, kind?: 'good' | 'bad' | 'info') => void;
 };
 
-export const ShareSheet = ({ init, score, isMock, onPost, onClose, say }: ShareSheetProps) => {
+export const ShareSheet = ({ init, score, onPost, onChallenge, onClose, say }: ShareSheetProps) => {
   const [posting, setPosting] = useState(false);
   const [posted, setPosted] = useState(false);
   const line = shareLine(init.knot.number, score);
@@ -84,8 +85,11 @@ export const ShareSheet = ({ init, score, isMock, onPost, onClose, say }: ShareS
           </p>
         </div>
         <div className="share-actions">
+          <button className="btn is-primary is-wide" onClick={onChallenge}>
+            Challenge a friend
+          </button>
           <button
-            className="btn is-primary is-wide"
+            className="btn is-secondary is-wide"
             disabled={posting || posted}
             onClick={async () => {
               setPosting(true);
@@ -94,16 +98,13 @@ export const ShareSheet = ({ init, score, isMock, onPost, onClose, say }: ShareS
               if (ok) setPosted(true);
             }}
           >
-            <CommentIcon />
-            {posted ? 'Posted' : isMock ? 'Post as a comment (preview)' : 'Post as a comment'}
+            {posted ? 'Posted' : 'Post as a comment'}
           </button>
           <div className="share-row">
             <button className="btn is-secondary" onClick={() => void copy(line, 'Result')}>
-              <CopyIcon />
               Copy result
             </button>
             <button className="btn is-secondary" onClick={() => void copy(link, 'Link')}>
-              <LinkIcon />
               Copy link
             </button>
           </div>
@@ -115,10 +116,10 @@ export const ShareSheet = ({ init, score, isMock, onPost, onClose, say }: ShareS
 
 // ---------- Leaderboard ----------
 
-const SCOPES: { key: LeaderboardScope; label: string; Icon: (p: { size?: number }) => JSX.Element }[] = [
-  { key: 'everyone', label: 'Everyone', Icon: GlobeIcon },
-  { key: 'community', label: 'Community', Icon: UsersIcon },
-  { key: 'friends', label: 'Friends', Icon: UserIcon },
+const SCOPES: { key: LeaderboardScope; label: string }[] = [
+  { key: 'everyone', label: 'Everyone' },
+  { key: 'community', label: 'Community' },
+  { key: 'friends', label: 'Friends' },
 ];
 
 /** Reddit avatar when the player has one; their initial otherwise (or if the image fails). */
@@ -215,7 +216,6 @@ export const LeaderboardSheet = ({ api, init, onClose }: LeaderboardSheetProps) 
         <div className="seg" role="tablist" aria-label="Who">
           {SCOPES.map((s) => (
             <button key={s.key} role="tab" aria-selected={scope === s.key} className={scope === s.key ? 'is-on' : ''} onClick={() => setScope(s.key)}>
-              <s.Icon size={16} />
               {s.label}
             </button>
           ))}

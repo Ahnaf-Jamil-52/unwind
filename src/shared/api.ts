@@ -67,11 +67,24 @@ export type AttemptSummary = {
 export type InitResponse = {
   type: 'init';
   postId: string;
-  user: { username: string | null; streak: number; tutorialDone: boolean };
+  /** username is null for logged-out visitors: they can play untimed but scores are not saved. */
+  user: {
+    username: string | null;
+    streak: number;
+    tutorialDone: boolean;
+    /** Already subscribed to the subreddit. */
+    isMember: boolean;
+    /** Opted in to the daily reminder (Devvit notifications.optInCurrentUser). */
+    notifications: boolean;
+  };
+  /** The subreddit this post lives in, without the r/ prefix. */
+  community: string;
   knot: PublicKnot;
   attempt: AttemptSummary | null;
   tomorrow: { creator: string; startsAt: string };
   todaySolvers: number;
+  /** Players with the post open right now (live presence). */
+  playingNow: number;
 };
 
 export type StartRequest = { knotId: string; mode: 'ranked' | 'calm' };
@@ -129,6 +142,8 @@ export type SolveResponse = {
   crowdAvgGuessP: number | null;
   solvers: number;
   streak: number;
+  /** A flair newly earned with this solve (streak milestones 3, 7, 30), else null. */
+  newFlair: string | null;
 };
 
 export type ShareResponse = { ok: boolean; text: string };
@@ -165,3 +180,22 @@ export type LeaderboardResponse = {
 
 export type FriendRequest = { username: string; add: boolean };
 export type FriendResponse = { friends: string[] };
+
+// ---------- Challenges, reminders, community, presence ----------
+
+/**
+ * Attached to a shared link with showShareSheet({ data }) and read back with getShareData().
+ * Untrusted input: validate it, and never treat it as identity or authorisation.
+ */
+export type ChallengeData = { type: 'challenge'; from: string; score: number; calledAtP: number | null; knotId: string };
+
+/** Accepting a challenge makes the two players friends on the leaderboard. */
+export type AcceptChallengeRequest = { from: string };
+
+export type NotificationsRequest = { on: boolean };
+export type NotificationsResponse = { on: boolean };
+
+export type SubscribeResponse = { member: boolean };
+
+/** Sent on the realtime channel `presence_<knotId>` and returned by the heartbeat. */
+export type PresenceMessage = { type: 'presence'; playing: number };

@@ -10,7 +10,7 @@ import { connectApi, type UnwindApi } from './net/api';
 import { applyTheme, preferredTheme, THEMES } from './theme/tokens';
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
-import { PlayIcon, SpoolIcon } from './ui/icons';
+import { SpoolIcon } from './ui/icons';
 import { formatDate } from './ui/format';
 
 // Must run synchronously inside the click so Reddit treats it as a trusted gesture.
@@ -45,7 +45,6 @@ const Splash = ({ api, init }: { api: UnwindApi; init: InitResponse }) => {
             Knot No. {init.knot.number} <span aria-hidden="true">/</span> {formatDate(init.knot.date)}
           </p>
           <button className="btn is-primary" onClick={(e) => openGame(e, api)}>
-            <PlayIcon />
             {done ? 'See your result' : 'Play'}
           </button>
         </div>

@@ -158,6 +158,8 @@ export const createMockApi = (): UnwindApi => {
   const startCrossings = countCrossings(scrambled, knot.edges);
   const par = Math.max(6, Math.round(knot.home.length * 0.75));
   const STORE_KEY = `${STORE_KEY_BASE}-${knot.id}`;
+  // ?guest=1 previews the logged-out experience.
+  const guest = params.has('guest');
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('reset')) {
     localStorage.removeItem(STORE_KEY);
   }
@@ -184,7 +186,15 @@ export const createMockApi = (): UnwindApi => {
       return delay({
         type: 'init',
         postId: 'mock_post',
-        user: { username: 'you', streak: 4, tutorialDone: false },
+        user: {
+          username: guest ? null : 'you',
+          streak: 4,
+          tutorialDone: false,
+          isMember: localStorage.getItem('unwind-mock-member') === '1',
+          notifications: localStorage.getItem('unwind-mock-notify') === '1',
+        },
+        community: 'UnwindKnots',
+        playingNow: 38,
         knot: {
           id: knot.id,
           number: knot.number,
@@ -248,7 +258,7 @@ export const createMockApi = (): UnwindApi => {
     solve: async (req): Promise<SolveResponse> => {
       const reveal = { answer: knot.answer, home: knot.home, regions: knot.regions, dots: knot.dots, motion: knot.motion, facing: knot.facing };
       if (mode === 'calm') {
-        return delay({ score: null, reveal, rank: null, percentile: null, crowdAvgGuessP: 0.47, solvers: 1205, streak: 5 });
+        return delay({ score: null, reveal, rank: null, percentile: null, crowdAvgGuessP: 0.47, solvers: 1205, streak: 5, newFlair: null });
       }
       const guess = calledAtP === null ? 0 : Math.round(600 * Math.pow(1 - calledAtP, 1.2));
       const untangle = req.finishedInTime ? 250 : 0;
@@ -269,7 +279,9 @@ export const createMockApi = (): UnwindApi => {
       };
       localStorage.setItem(STORE_KEY, JSON.stringify({ mode: 'ranked', solved: true, score }));
       const percentile = Math.min(0.99, Math.max(0.05, score.total / 1000 + 0.15));
-      return delay({ score, reveal, rank: Math.max(1, Math.round((1 - percentile) * 1205)), percentile, crowdAvgGuessP: 0.47, solvers: 1205, streak: 5 });
+      // Preview: today's solve takes the streak from 4 to 5; pretend milestone 7 for the flair demo with ?flair=1.
+      const newFlair = params.has('flair') ? '7 day streak' : null;
+      return delay({ score, reveal, rank: Math.max(1, Math.round((1 - percentile) * 1205)), percentile, crowdAvgGuessP: 0.47, solvers: 1205, streak: 5, newFlair });
     },
     share: async () => delay({ ok: true, text: 'shared' }),
     leaderboard: async (req): Promise<LeaderboardResponse> => {
@@ -315,6 +327,29 @@ export const createMockApi = (): UnwindApi => {
       const me = entries.find((e) => e.isMe) ?? null;
       const scale = req.scope === 'everyone' ? 48 : req.scope === 'community' ? 6 : 1;
       return delay({ entries: entries.slice(0, 20), me, total: req.scope === 'friends' ? entries.length : entries.length * scale, community: 'UnwindKnots' });
+    },
+    acceptChallenge: async (req) => {
+      const friends = new Set<string>(JSON.parse(localStorage.getItem(FRIENDS_KEY) ?? '[]') as string[]);
+      if (req.from && req.from !== 'you') friends.add(req.from);
+      localStorage.setItem(FRIENDS_KEY, JSON.stringify([...friends]));
+      return delay({ friends: [...friends] });
+    },
+    setNotifications: async (req) => {
+      localStorage.setItem('unwind-mock-notify', req.on ? '1' : '0');
+      return delay({ on: req.on });
+    },
+    subscribe: async () => {
+      localStorage.setItem('unwind-mock-member', '1');
+      return delay({ member: true });
+    },
+    watchPresence: (_knotId, onCount) => {
+      let n = 38;
+      onCount(n);
+      const id = window.setInterval(() => {
+        n = Math.max(12, n + Math.round((Math.random() - 0.45) * 4));
+        onCount(n);
+      }, 2500);
+      return () => window.clearInterval(id);
     },
     setFriend: async (req) => {
       const friends = new Set<string>(JSON.parse(localStorage.getItem(FRIENDS_KEY) ?? '[]') as string[]);

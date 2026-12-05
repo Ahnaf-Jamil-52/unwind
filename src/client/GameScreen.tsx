@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { InitResponse, SolveResponse } from '../shared/api';
+import { showShareSheet } from '@devvit/web/client';
+import type { ChallengeData, InitResponse, SolveResponse } from '../shared/api';
 import { audio } from './audio/engine';
 import { KnotGame, type GameEvent } from './game/engine';
 import type { DrawState } from './game/renderer';
@@ -8,7 +9,7 @@ import { applyTheme, preferredTheme, prefersReducedMotion, THEMES, type ThemeNam
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
-import { BoardIcon, ClockIcon, GuessDot, NeedleIcon, SoundIcon, ThreadIcon } from './ui/icons';
+import { BoardIcon, ClockIcon, GuessDot, SoundIcon, ThreadIcon } from './ui/icons';
 import { LeaderboardSheet, ShareSheet } from './ui/social';
 import { withArticle } from './ui/format';
 import { GuessSheet, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
@@ -24,7 +25,7 @@ const vibrate = (ms: number) => {
   }
 };
 
-export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }) => {
+export const GameScreen = ({ api, init, challenge }: { api: UnwindApi; init: InitResponse; challenge: ChallengeData | null }) => {
   const knot = init.knot;
   const themeName: ThemeName = preferredTheme();
   const theme = THEMES[themeName];
@@ -44,6 +45,9 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
   const [showAnswer, setShowAnswer] = useState(false);
   const [shared, setShared] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [playingNow, setPlayingNow] = useState(init.playingNow);
+  const [reminder, setReminder] = useState(init.user.notifications);
+  const [isMember, setIsMember] = useState(init.user.isMember);
   const [boardOpen, setBoardOpen] = useState(false);
   const [songOver, setSongOver] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -61,6 +65,8 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
   }, [phase, mode]);
 
   useEffect(() => applyTheme(theme, knot.mood, knot.palette), [theme, knot.mood, knot.palette]);
+  // Live presence: how many people have this knot open right now.
+  useEffect(() => api.watchPresence(knot.id, setPlayingNow), [api, knot.id]);
   useEffect(() => {
     game.setReducedMotion(prefersReducedMotion());
   }, [game]);
@@ -225,6 +231,7 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
       const fresh = phase === 'intro' && m === mode && game.phase === 'intro' ? game : new KnotGame(knot);
       fresh.setReducedMotion(prefersReducedMotion());
       const res = await api.start({ knotId: knot.id, mode: m });
+      if (challenge && init.user.username && challenge.from !== init.user.username) void api.acceptChallenge({ from: challenge.from }).catch(() => undefined);
       tokenRef.current = res.startToken;
       songOverRef.current = false;
       setSongOver(false);
@@ -297,6 +304,59 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
       say('That guess did not reach the server. Try again.', 'bad');
     } finally {
       setGuessBusy(false);
+    }
+  };
+
+  const toggleReminder = async (on: boolean) => {
+    audio.tap();
+    setReminder(on);
+    try {
+      const res = await api.setNotifications({ on });
+      setReminder(res.on);
+      say(res.on ? 'Daily reminder on' : 'Daily reminder off', 'info');
+    } catch {
+      setReminder(!on);
+      say('Could not change the reminder', 'bad');
+    }
+  };
+
+  const join = async () => {
+    audio.tap();
+    try {
+      await api.subscribe();
+      setIsMember(true);
+      say(`Joined r/${init.community}`, 'good');
+    } catch {
+      say('Could not join right now', 'bad');
+    }
+  };
+
+  /** Reddit's share sheet with a deep link that carries the challenge. */
+  const challengeFriend = async () => {
+    if (!solve?.score) return;
+    audio.tap();
+    const data: ChallengeData = {
+      type: 'challenge',
+      from: init.user.username ?? 'a friend',
+      score: solve.score.total,
+      calledAtP: solve.score.calledAtP,
+      knotId: knot.id,
+    };
+    const text = `${solve.score.calledAtP !== null ? `I called it at ${Math.round(solve.score.calledAtP * 100)}%` : 'I unwound it'} for ${solve.score.total} points. Can you beat me?`;
+    if (api.isMock) {
+      const url = `${location.origin}${location.pathname}?knot=${knot.number}&challenge=${encodeURIComponent(btoa(JSON.stringify(data)))}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        say('Preview: challenge link copied', 'good');
+      } catch {
+        say('Copy is not available here', 'bad');
+      }
+      return;
+    }
+    try {
+      await showShareSheet({ title: `Unwind No. ${knot.number}`, text, data: JSON.stringify(data) });
+    } catch {
+      say('Could not open sharing', 'bad');
     }
   };
 
@@ -415,7 +475,18 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
         </Board>
 
         <section className="panel" aria-live="polite">
-          {showStart && <StartCard init={init} onStart={(m) => void start(m)} busy={busy} leaving={leaving} />}
+          {showStart && (
+            <StartCard
+              init={init}
+              onStart={(m) => void start(m)}
+              busy={busy}
+              leaving={leaving}
+              challenge={challenge}
+              playingNow={playingNow}
+              reminder={reminder}
+              onReminder={(on) => void toggleReminder(on)}
+            />
+          )}
           {phase === 'reveal' && showAnswer && solve && (
             <div className="reveal-title">
               <p className="answer">{withArticle(solve.reveal.answer)}</p>
@@ -429,6 +500,9 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
               onShare={() => (audio.tap(), setShareOpen(true))}
               onBoard={() => (audio.tap(), setBoardOpen(true))}
               onCalm={() => void start('calm')}
+              challenge={challenge}
+              isMember={isMember}
+              onJoin={() => void join()}
             />
           )}
           {phase === 'play' && !leaving && (
@@ -447,7 +521,6 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
               </div>
               {canGuess ? (
                 <button className={`btn is-primary is-guess ${hint ? 'is-hint' : ''}`} onClick={() => (audio.tap(), setGuessOpen(true))}>
-                  <NeedleIcon size={20} />
                   Guess
                 </button>
               ) : (
@@ -472,7 +545,7 @@ export const GameScreen = ({ api, init }: { api: UnwindApi; init: InitResponse }
         />
       )}
       {shareOpen && solve?.score && (
-        <ShareSheet init={init} score={solve.score} isMock={api.isMock} onPost={postShare} onClose={() => setShareOpen(false)} say={say} />
+        <ShareSheet init={init} score={solve.score} isMock={api.isMock} onPost={postShare} onChallenge={() => void challengeFriend()} onClose={() => setShareOpen(false)} say={say} />
       )}
       {boardOpen && <LeaderboardSheet api={api} init={init} onClose={() => setBoardOpen(false)} />}
       <Toast toast={toast} />

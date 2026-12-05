@@ -476,6 +476,10 @@ Also a moderator menu action "Post today's knot now" for manual recovery.
 | `POST /api/wall/vote` | `{ knotId, guess }` | ok |
 | `POST /api/share` | `{ knotId }` | posts the spoiler-free comment as the user |
 | `GET /api/leaderboard/:knotId` | none | top 50 plus the user's rank |
+| `POST /api/challenge/accept` | `{ from }` | `FriendResponse`; makes the two players friends both ways |
+| `POST /api/notifications` | `{ on }` | `{ on }`; calls `notifications.optInCurrentUser()` or `optOutCurrentUser()` |
+| `POST /api/subscribe` | `{}` | `{ member }`; calls `reddit.subscribeToCurrentSubreddit()` |
+| `POST /api/presence` | `{ knotId }` | `PresenceMessage`; heartbeat, counts players seen in the last 60 s, broadcasts on `presence_{knotId}` |
 | `GET /api/sky` | none | the user's constellations |
 | `POST /api/editor/validate` | `{ home, edges }` | errors or ok with startCrossings and par estimate |
 | `POST /api/editor/publish` | `{ knot fields, selfSolveProof }` | creates the community post as the user, returns post URL |
@@ -486,8 +490,18 @@ Also a moderator menu action "Post today's knot now" for manual recovery.
 - Server sends `{ type: 'solve', count }` on each solve, and `{ type: 'stats', avgGuessP }` every refresh.
 - Client throttles lantern spawns to 3 per second.
 
+### 7.10b Invites, reminders, community (approved 2026-12-05)
+- Challenge a friend: the client calls `showShareSheet({ title, text, data })` with `ChallengeData` (under 1024 chars). The recipient's client reads it with `getShareData()`, validates it (untrusted), shows "u/x challenged you, beat N" and a head-to-head line on the result. On start the client calls `/api/challenge/accept`.
+- Share preview image: when the scheduler creates the daily post, upload a spoiler-free tangle image with `media.upload` and pass `shareImageUrl` to `reddit.submitCustomPost`. Must be on i.redd.it and only works on a public subreddit.
+- Logged-out visitors: `/api/init` returns `user.username: null`; they play untimed only, nothing is saved, and the start card asks them to sign in to save a score.
+- Daily reminder: opt-in switch on the start card. Scheduler sends one push a day ("Knot No. N is ready") to `listOptedInUsers()`, plus at most one "u/x beat your score" for friends. Limit is 2 per user per day; every wording must be approved by Devvit admins first (submit early, it is a beta).
+- Join: `user.isMember` in init; result card shows "Join r/... for tomorrow's knot" until joined.
+- Streak flair: on solve, if the streak reaches 3, 7 or 30, call `reddit.setUserFlair` and return `newFlair` in `SolveResponse` (shown on the result card).
+- Live presence: `playingNow` in init, then the heartbeat plus realtime channel above.
+- Leaderboard avatars: fill `LeaderEntry.avatarUrl` from `reddit.getSnoovatarUrl(username)` (undefined becomes null; the client falls back to initials). Check that the webview allows loading the avatar image domain.
+
 ### 7.11 Permissions in `devvit.json`
-Redis, scheduler, realtime, Reddit API (submit posts and comments, flair), user actions (`SUBMIT_COMMENT`, submit post as user). Request only what is needed.
+Redis, scheduler, realtime, notifications, media, Reddit API (submit posts and comments, flair), user actions (`SUBMIT_COMMENT`, `SUBSCRIBE_TO_SUBREDDIT`, submit post as user). Request only what is needed.
 
 ### 7.12 Settings (subreddit, for mods)
 Enable flair milestones (default on), enable wrong-guess wall (default on), daily post time offset (default 00:00 UTC), allow community knots into the Daily queue (default on).
@@ -777,6 +791,8 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 | 2026-12-05 | Procedural music bed in the knot's key and tempo: soft kick, swung brushed hats, warm bass, gentle chord stabs. Thins to drums and bass during play, ducks for the finale, locks to the song timer's beat | Soothing background beats that sit under the harp melodies |
 | 2026-12-05 | Share sheet: spoiler-free card (score, a thread from tangled to straight with a pin where you called it, moves), "Post as a comment" (posts as the player), Copy result, Copy link | Reddit-native sharing that never spoils the picture |
 | 2026-12-05 | Leaderboard sheet: Everyone, Community (this subreddit), Friends; Today and All time. Friends are players you add from the board (Reddit does not appear to expose friend lists to apps; Ahnaf to confirm). Your row is highlighted and pinned if outside the top list | Shawki asked for global, community and friends boards |
+| 2026-12-05 | Approved Devvit features: Challenge a friend (share sheet deep link, auto friends), share preview image, logged-out play, opt-in daily reminder, Join community button, streak flair, live presence. Rejected for now: private messages from the app (spammy), paid cosmetics (review cost, no judging value). Spec in 7.10b | Shawki asked how players can invite friends; these use Reddit's own share, notification and community tools |
+| 2026-12-05 | Buttons never wrap onto two lines. Each button uses an icon or text, not both by default: text for actions, icon-only for compact toolbar buttons (with aria-label), small icons only on meta labels. The layout matrix fails on any wrapped button | Shawki: no double-line buttons, and icon plus text everywhere is too much |
 
 ---
 
@@ -791,6 +807,7 @@ Add newest entries at the bottom. Format: `YYYY-MM-DD HH:MM UTC | name | what wa
 - 2026-12-05 | Shawki | Reveal rework (section 4.5b) built in the client and mock: anchors, imprint with 5 earned levels, snap into place, outline vs basting threads, unified progress, outline-only living patch. Playtest with rough human-like drops: silhouette after move 1, readable whale around 33 percent, clean whale at the end. Brand palette locked to 4 colours, frameless circular board. | Next (Ahnaf, high priority): server side of 4.5b (imprint levels and simplification, snap homes within 0.08, anchors and edgeKinds in knot data), plus the progress rule in 4.4. | Blockers: same.
 - 2026-12-05 | Shawki | Opening scene, music bed, colour-theory palettes, share sheet and leaderboard (UI plus mock). Pushed branch `m1/client-foundation`. | Next (Ahnaf): `GET /api/leaderboard/:knotId?scope=everyone|community|friends&period=today|all` returning `LeaderboardResponse`, `POST /api/friends` returning `FriendResponse` (types in `src/shared/api.ts`; reference behaviour in `src/client/net/mock.ts`), and `POST /api/share` posting the spoiler-free line as a comment by the user. | Blockers: same.
 
+- 2026-12-05 | Shawki | Icons pass (line icons, no emojis), leaderboard scores aligned with fixed columns, Reddit avatars with initials fallback, buttons never wrap. Client and mock for Challenge a friend, logged-out play, daily reminder switch, Join button, streak flair note, live presence. | Next (Ahnaf): endpoints in 7.10b and the table in 7.9, share image in the daily post job, push copy submitted for approval. | Blockers: same.
 ---
 
 ## 18. Open questions

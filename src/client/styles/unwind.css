@@ -327,6 +327,14 @@ p, h1, h2 { margin: 0; }
 .mascot.is-sleepy .mascot-all { animation-duration: 4.4s; }
 .mascot.is-sleepy .mascot-head { animation: mascot-nod 4.4s ease-in-out infinite; }
 .mascot.is-happy .mascot-head { animation: mascot-sway 1.8s ease-in-out infinite; }
+.mascot { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mascot.is-booped .mascot-all { animation: mascot-boop 0.55s cubic-bezier(0.3, 0, 0.3, 1) 1, mascot-breathe 2.8s 0.55s ease-in-out infinite; }
+@keyframes mascot-boop {
+  0% { transform: scale(1.1, 0.88); }
+  35% { transform: translateY(-10px) scale(0.94, 1.08); }
+  70% { transform: translateY(0) scale(1.06, 0.94); }
+  100% { transform: scale(1, 1); }
+}
 @keyframes mascot-breathe {
   0%, 100% { transform: scale(1, 1); }
   50% { transform: scale(1.025, 0.965); }

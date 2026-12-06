@@ -322,6 +322,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
         say('So close. Think bigger.', 'info');
       } else if (res.result === 'wrong') {
         audio.wrong();
+        audio.heartLost();
         vibrate(12);
         say(res.heartsLeft > 0 ? `Not quite. ${res.heartsLeft} left.` : 'Out of guesses. You can still unwind it.', 'bad');
         if (res.heartsLeft <= 0) setGuessOpen(false);
@@ -516,17 +517,17 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
               </button>
             )}
             {!tutorial && phase !== 'play' && phase !== 'reveal' && (
-              <button className="icon-btn fade-swap" onClick={() => (audio.tap(), setCalendarOpen(true))} aria-label="Past knots">
+              <button className="icon-btn fade-swap" onClick={() => (audio.swish(), setCalendarOpen(true))} aria-label="Past knots">
                 <CalendarIcon />
               </button>
             )}
             {!tutorial && phase !== 'play' && phase !== 'reveal' && (
-              <button className="icon-btn fade-swap" onClick={() => (audio.tap(), setBoardOpen(true))} aria-label="Leaderboard">
+              <button className="icon-btn fade-swap" onClick={() => (audio.swish(), setBoardOpen(true))} aria-label="Leaderboard">
                 <BoardIcon />
               </button>
             )}
             {phase !== 'play' && phase !== 'reveal' && (
-              <button className="icon-btn fade-swap" onClick={() => (audio.tap(), setSettingsOpen(true))} aria-label="Settings">
+              <button className="icon-btn fade-swap" onClick={() => (audio.swish(), setSettingsOpen(true))} aria-label="Settings">
                 <SettingsIcon />
               </button>
             )}
@@ -573,8 +574,8 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
               init={init}
               solve={solve}
               shared={shared}
-              onShare={() => (audio.tap(), setShareOpen(true))}
-              onBoard={() => (audio.tap(), setBoardOpen(true))}
+              onShare={() => (audio.swish(), setShareOpen(true))}
+              onBoard={() => (audio.swish(), setBoardOpen(true))}
               onCalm={() => void start('calm')}
               challenge={challenge}
               isMember={isMember}
@@ -597,7 +598,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
                 )}
               </div>
               {canGuess ? (
-                <button className={`btn is-primary is-guess ${hint ? 'is-hint' : ''} ${tutorial && coach >= 2 ? 'is-coached' : ''}`} onClick={() => (audio.tap(), setGuessOpen(true))}>
+                <button className={`btn is-primary is-guess ${hint ? 'is-hint' : ''} ${tutorial && coach >= 2 ? 'is-coached' : ''}`} onClick={() => (audio.swish(), setGuessOpen(true))}>
                   Guess
                 </button>
               ) : (

@@ -307,6 +307,87 @@ class AudioEngine {
     this.thump(55, 0.18);
   }
 
+  /** A guess heart lost: two soft falling bell notes. */
+  heartLost(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const s = SCALES[this.mood];
+    this.bell(s[4]! * 2, { when: ctx.currentTime + 0.12, volume: 0.06, decay: 1.2 });
+    this.bell(s[2]! * 2, { when: ctx.currentTime + 0.27, volume: 0.05, decay: 1.6 });
+  }
+
+  /** Soft paper swish as a sheet slides up (Guess, Share, Leaderboard, Calendar, Settings). */
+  swish(volume = 0.09): void {
+    const ctx = this.ctx;
+    if (!ctx || this.muted) return;
+    const t = ctx.currentTime;
+    const dur = 0.24;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const k = i / len;
+      d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * k) * (1 - k * 0.4);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(700, t);
+    bp.frequency.exponentialRampToValueAtTime(2600, t + dur);
+    const g = ctx.createGain();
+    g.gain.value = volume;
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(t);
+  }
+
+  /** Score count-up tick: a tiny wood click that rises in pitch as the total climbs (p 0..1). */
+  tick(p: number): void {
+    const ctx = this.ctx;
+    if (!ctx || this.muted) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.value = 880 + p * 880;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.035, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.06);
+  }
+
+  /** Streak milestone: a quick rising sparkle, then a held high bell. */
+  milestone(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const s = SCALES[this.mood];
+    [5, 6, 7, 8, 9].forEach((d, i) => this.bell(s[d]! * 2, { when: ctx.currentTime + i * 0.06, volume: 0.06, decay: 1 }));
+    this.bell(s[9]! * 4, { when: ctx.currentTime + 0.38, volume: 0.05, decay: 3 });
+  }
+
+  /** Tapping Purl: a little two-note squeak. */
+  boop(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.muted) return;
+    const t = ctx.currentTime;
+    [0, 0.09].forEach((dt, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(i ? 760 : 560, t + dt);
+      o.frequency.exponentialRampToValueAtTime(i ? 1240 : 980, t + dt + 0.08);
+      g.gain.setValueAtTime(0.0001, t + dt);
+      g.gain.exponentialRampToValueAtTime(0.11, t + dt + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.12);
+      o.connect(g).connect(this.master);
+      o.start(t + dt);
+      o.stop(t + dt + 0.14);
+    });
+  }
+
   close(): void {
     this.pluck(4, { detuneCents: 20, volume: 0.45 });
   }

@@ -628,7 +628,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 - [x] Reveal choreography (section 5.6): pins home, stitch-in outline, satin fill with needle glint, living 3D patch (replaces lanterns and watercolour)
 - [x] Song generator (seeded melody per mood) and beat grid
 - [x] Pad that fills with chord tones as progress rises, reverb, master limiter
-- [ ] Full sound effects list (section 6.5)
+- [x] Full sound effects list (section 6.5): added sheet swish, heart lost, score tick, streak milestone, Purl boop (lantern dropped; editor sounds wait for the knot maker)
 - [x] Reduced-motion variant: Settings sheet (Music, Reduce motion, Replay how to play), saved on the device. High contrast dropped (Shawki, 2026-12-06)
 
 **M2 Ashfaq**

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChallengeData, InitResponse, SolveResponse } from '../../shared/api';
 import { formatDate, pct, withArticle } from './format';
 import { Mascot, type MascotMood } from './Mascot';
+import { audio } from '../audio/engine';
 import { BellIcon, CalendarIcon, ClockIcon, CloseIcon, GuessDot, UserIcon } from './icons';
 
 
@@ -233,6 +234,20 @@ type ResultCardProps = {
 export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, challenge, isMember, onJoin }: ResultCardProps) => {
   const score = solve.score;
   const total = useCountUp(score?.total ?? 0);
+  // A soft tick as the score climbs, at most every 45 ms.
+  const lastTick = useRef(0);
+  useEffect(() => {
+    if (!score || total <= 0 || total >= score.total) return;
+    const now = performance.now();
+    if (now - lastTick.current < 45) return;
+    lastTick.current = now;
+    audio.tick(total / score.total);
+  }, [total, score]);
+  useEffect(() => {
+    if (!solve.newFlair) return;
+    const id = window.setTimeout(() => audio.milestone(), 1500);
+    return () => window.clearTimeout(id);
+  }, [solve.newFlair]);
   const countdown = useCountdown(init.tomorrow.startsAt);
   const [open, setOpen] = useState(false);
   const summary = score

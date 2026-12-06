@@ -11,11 +11,11 @@ The server is done (branch `m1/server-live`, PR to `main`). Every endpoint in `H
 
 | What | Where |
 |---|---|
-| Test subreddit | r/UnwindKnots (must stay public, under 200 members) |
-| App listing | https://developers.reddit.com/apps/unwind-knots |
-| Today's post | open r/UnwindKnots, it is pinned |
+| Test subreddit | r/UnwindGame (must stay public, under 200 members). Devvit also made r/unwindit_dev for `npm run dev` playtests |
+| App listing | https://developers.reddit.com/apps/unwindit |
+| Today's post | open r/UnwindGame, it is pinned |
 | Local client preview (mock, no server) | `npm run dev:ui` then http://127.0.0.1:5173/game.html |
-| Server logs | `npx devvit logs r/UnwindKnots` |
+| Server logs | `npx devvit logs r/UnwindGame` |
 
 ## 2. How the live game works (what to expect)
 
@@ -81,7 +81,7 @@ Use at least three accounts: a moderator (A), a normal player (B), and a logged-
 - [ ] Every screen fits without scrolling on a small phone
 - [ ] Sound toggle works; everything is readable without sound
 
-If something fails: note account, device, time (UTC) and what you pressed, and run `npx devvit logs r/UnwindKnots` to grab the server error. Send it to me.
+If something fails: note account, device, time (UTC) and what you pressed, and run `npx devvit logs r/UnwindGame` to grab the server error. Send it to me.
 
 ## 4. Seeding before judging (Mon and Tue)
 
@@ -93,8 +93,8 @@ If something fails: note account, device, time (UTC) and what you pressed, and r
 
 ## 5. Submission (Devpost)
 
-- [ ] App listing link: https://developers.reddit.com/apps/unwind-knots
-- [ ] Demo post link: today's pinned post on r/UnwindKnots (public)
+- [ ] App listing link: https://developers.reddit.com/apps/unwindit
+- [ ] Demo post link: today's pinned post on r/UnwindGame (public)
 - [ ] README.md in the repo root describes the game and how to play (done; update if anything changes)
 - [ ] Video under 60 s (script: plan.md section 14), public on YouTube
 - [ ] Do NOT run `devvit publish` / `npm run launch` (the hackathon asks us not to publish)
@@ -105,8 +105,8 @@ If something fails: note account, device, time (UTC) and what you pressed, and r
 ```bash
 npm install
 npm run deploy                         # types, lint, upload a new version
-npx devvit install r/UnwindKnots       # install or update the latest uploaded version
-npx devvit logs r/UnwindKnots          # live server logs
+npx devvit install r/UnwindGame       # install or update the latest uploaded version
+npx devvit logs r/UnwindGame          # live server logs
 npm run dev                            # playtest: auto-reinstalls on save, streams logs
 ```
 

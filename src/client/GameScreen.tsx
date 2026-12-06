@@ -13,7 +13,7 @@ import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SettingsIcon, ThreadIcon 
 import { SettingsSheet } from './ui/settings';
 import { WallSheet } from './ui/wall';
 import { CalendarSheet } from './ui/calendar';
-import { CoachLine, GhostTouch, TutorialDone, TutorialStart } from './ui/Coach';
+import { CoachLine, GhostTouch, Spotlight, TOUR, TutorialDone, TutorialStart } from './ui/Coach';
 import { countCrossings, type Pt } from '../shared/geometry';
 import { LeaderboardSheet, ShareSheet } from './ui/social';
 import { withArticle } from './ui/format';
@@ -77,6 +77,8 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
   const [patchOn, setPatchOn] = useState(false);
   // Tutorial coaching: 0 = show a drag, 1 = explain snapping, 2 = point at Guess.
   const [coach, setCoach] = useState(0);
+  // Tutorial tour: Purl walks through the screen before the first move.
+  const [tourStep, setTourStep] = useState(0);
   const [grabbed, setGrabbed] = useState(false);
   const tokenRef = useRef('');
   const songOverRef = useRef(false);
@@ -591,7 +593,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
           )}
           {phase === 'play' && !leaving && (
             <div className="play-controls">
-              {coachText && <CoachLine text={coachText} mood={calledAt !== null ? 'wink' : coach === 0 ? 'idle' : coach === 1 ? 'wow' : 'think'} />}
+              {coachText && (!tutorial || tourStep >= TOUR.length) && <CoachLine text={coachText} mood={calledAt !== null ? 'wink' : coach === 0 ? 'idle' : coach === 1 ? 'wow' : 'think'} />}
               <div className="progress-line" aria-hidden="true">
                 <span>{Math.round(hud.progress * 100)}% unwound</span>
                 <span className="progress-track">
@@ -616,7 +618,10 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
         </section>
       </main>
 
-      {demo && coach === 0 && !grabbed && <GhostTouch from={demo.from} to={demo.to} />}
+      {demo && coach === 0 && !grabbed && tourStep >= TOUR.length && <GhostTouch from={demo.from} to={demo.to} />}
+      {tutorial && phase === 'play' && !leaving && tourStep < TOUR.length && (
+        <Spotlight step={TOUR[tourStep]!} index={tourStep} total={TOUR.length} onNext={() => setTourStep((s) => s + 1)} />
+      )}
       {patchOn && solve && (
         <LivingPatch reveal={solve.reveal} edges={outlineEdges} theme={theme} accent={BRAND.ocean} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
       )}

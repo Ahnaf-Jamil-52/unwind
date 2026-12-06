@@ -72,6 +72,16 @@ export const scrambleKnot = (knot: SeedKnot, seed: number, band: [number, number
     layout = next;
     count = c;
   }
+  // No movable pin may start near its home: it would sew itself in before the player touches it.
+  free.forEach((id) => {
+    const h = knot.home[id]!;
+    for (let k = 0; k < 6 && Math.hypot(layout[id]!.x - h.x, layout[id]!.y - h.y) < 0.14; k++) {
+      const p = layout[id]!;
+      const a = Math.atan2(p.y - 0.5, p.x - 0.5) + Math.PI / 3;
+      const r = Math.hypot(p.x - 0.5, p.y - 0.5) || 0.33;
+      layout[id] = { x: 0.5 + Math.cos(a) * r, y: 0.5 + Math.sin(a) * r };
+    }
+  });
   return layout;
 };
 

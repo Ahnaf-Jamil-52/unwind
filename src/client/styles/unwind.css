@@ -425,6 +425,55 @@ p, h1, h2 { margin: 0; }
 }
 
 /* ---------- Tutorial coaching ---------- */
+.tut-hello { display: flex; align-items: center; gap: var(--space-3); }
+.tut-hello .mascot { flex: none; margin: -10px 0 -6px -6px; }
+.tut-hello .title { margin: 0; }
+/* Spotlight tour: everything dims except one part of the screen; the ring glides between parts. */
+.tour { position: fixed; inset: 0; z-index: 40; cursor: pointer; }
+.tour-hole {
+  position: fixed;
+  border-radius: 22px;
+  box-shadow: 0 0 0 200vmax rgba(20, 30, 52, 0.55);
+  outline: 3px solid rgba(255, 255, 255, 0.9);
+  outline-offset: 0;
+  transition: left 520ms var(--ease-out), top 520ms var(--ease-out), width 520ms var(--ease-out), height 520ms var(--ease-out), border-radius 520ms var(--ease-out);
+  animation: tour-ring 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+.tour-hole.is-round { border-radius: 50%; }
+@keyframes tour-ring {
+  0%, 100% { outline-color: rgba(255, 255, 255, 0.95); outline-offset: 0; }
+  50% { outline-color: rgba(255, 255, 255, 0.35); outline-offset: 6px; }
+}
+.tour-bubble {
+  position: fixed;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  animation: tour-in 420ms var(--ease-spring) both;
+  cursor: default;
+}
+.tour-bubble .mascot { flex: none; filter: drop-shadow(0 6px 10px rgba(20, 30, 52, 0.25)); }
+.tour-text {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px 10px;
+  border-radius: 18px 18px 18px 4px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 10px 30px rgba(20, 30, 52, 0.3);
+}
+.tour-text p { margin: 0 0 8px; font-weight: 800; font-size: 15px; line-height: 1.38; text-wrap: pretty; }
+.tour-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.tour-dots { display: flex; gap: 5px; }
+.tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--chip); }
+.tour-dots i.is-on { background: var(--accent-card); width: 16px; border-radius: 3px; }
+.btn.tour-next { min-height: 38px; padding: 0 16px; font-size: 14px; }
+@keyframes tour-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
 .coach {
   margin: 0 0 var(--space-2);
   text-align: center;

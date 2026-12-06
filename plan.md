@@ -144,6 +144,7 @@ Why: the silhouette gave the picture away too early, and a knot could be untangl
 - Lock: a pin dropped within LOCK = 0.075 of home is pulled in and sewn; sewn pins never move again. The knot is solved when every pin is sewn, so the finished picture always matches the drawing.
 - Rescue: after 3 drops of the same pin without sewing it, its target ring flashes for about 2 seconds (stops players getting stuck and quitting).
 - Cascade: a pin whose neighbours are all sewn glides home by itself (keeps the ending flowing).
+- The scrambler never starts a movable pin within 0.14 of its home (it would sew itself in before the player touches it).
 - Scoring progress p = max(share of movable pins sewn, 0.5 x share of movable pins peeked). Peeking every home to read the picture early never earns an early-guess bonus.
 - Server (Ahnaf): `move-batch` returns in `homes` the pins within LOCK of home plus cascades (repeat until stable); `imprint` is always null; record peeks per attempt; reject a solve unless every pin is within LOCK of home. Reference behaviour: `src/client/net/mock.ts`.
 - Psychology: clear goal and instant feedback (warmth), real skill and risk (guess before the picture is complete), competence (satisfying lock), rescue for strugglers, and a smooth ending (cascade) because people remember the end of an experience most.
@@ -616,7 +617,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 - [x] Guess sheet UI with keyboard, hearts, correct, wrong, and near-miss feedback
 - [x] Song timer UI (a thread around the hoop) and the last 10 seconds pulse
 - [x] Result card v1 with score breakdown and buttons
-- [x] Tutorial flow (section 4.14): house knot, ghost touch, three coach lines, closing card, skippable, shown once
+- [x] Tutorial flow (section 4.14): Purl introduces herself as the guide, a spotlight tour of the knot, crossings, progress, Guess and Settings, then the house knot with ghost touch and coach lines; closing card; skippable, shown once
 
 **M2 Ashfaq**
 - [ ] End-to-end test: start, move, guess, solve, result, on a phone and desktop

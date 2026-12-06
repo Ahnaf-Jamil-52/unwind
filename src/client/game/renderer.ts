@@ -58,6 +58,11 @@ export type DrawState = {
   beatPhase: number;
 };
 
+/** Rescue hint: the struggling pin and its home glow warm gold, the one colour outside the blues. */
+const HINT_GOLD = '#E8B04B';
+const HINT_RGB = '232, 176, 75';
+const HINT_MS = 3200;
+
 export class BoardRenderer {
   private ctx: CanvasRenderingContext2D;
   private size = 0;
@@ -558,22 +563,29 @@ export class BoardRenderer {
     }
 
     if (game.phase === 'play') {
-      // Rescue: a soft dashed target ring where a struggling pin belongs, for about two seconds.
+      // Rescue: the struggling pin and a soft dot at its home glow gold together, like a pair.
       game.hintAt.forEach((at, i) => {
         const h = game.homes[i];
         if (at === null || !h || game.locked[i]) return;
-        const k = (now - at) / 2200;
+        const k = (now - at) / HINT_MS;
         if (k >= 1) return;
         const p = this.px(h);
-        const pulse = 0.5 + 0.5 * Math.sin(k * Math.PI * 6);
+        const pulse = 0.5 + 0.5 * Math.sin(k * Math.PI * 8);
+        const fade = k < 0.85 ? 1 : (1 - k) / 0.15;
+        const r = S * 0.05 * (1 + pulse * 0.2);
         g.save();
-        g.globalAlpha = (1 - k) * 0.9;
-        g.strokeStyle = sc.accent;
-        g.lineWidth = this.dpr * 2.2;
-        g.setLineDash([this.dpr * 4, this.dpr * 4]);
+        const glow = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+        glow.addColorStop(0, `rgba(${HINT_RGB}, ${0.75 * fade})`);
+        glow.addColorStop(0.45, `rgba(${HINT_RGB}, ${0.35 * fade})`);
+        glow.addColorStop(1, `rgba(${HINT_RGB}, 0)`);
+        g.fillStyle = glow;
         g.beginPath();
-        g.arc(p.x, p.y, S * 0.03 * (1 + pulse * 0.25), 0, Math.PI * 2);
-        g.stroke();
+        g.arc(p.x, p.y, r, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = `rgba(${HINT_RGB}, ${fade})`;
+        g.beginPath();
+        g.arc(p.x, p.y, Math.max(3 * this.dpr, S * 0.009), 0, Math.PI * 2);
+        g.fill();
         g.restore();
       });
       // Warmth: a halo around the dragged pin, faint and small when far, full and bright when close.
@@ -641,7 +653,20 @@ export class BoardRenderer {
         g.ellipse(p.x + r * (0.3 + lift * 0.8), p.y + r * (0.45 + lift * 1.1), r * (1 + lift * 0.15), r * (0.92 + lift * 0.1), 0, 0, Math.PI * 2);
         g.fill();
         const head = g.createRadialGradient(p.x - r * 0.38, p.y - r * 0.42, r * 0.08, p.x, p.y, r);
-        const pc = sc.pins[i % sc.pins.length]!;
+        const hinted = !game.reveal && !game.locked[i] && game.hintAt[i] !== null && now - game.hintAt[i]! < HINT_MS;
+        if (hinted) {
+          // The hinted pin wears the same gold as its home dot, with a breathing halo.
+          const pulse = 0.5 + 0.5 * Math.sin(((now - game.hintAt[i]!) / HINT_MS) * Math.PI * 8);
+          const hr = r * (2 + pulse * 0.5);
+          const halo = g.createRadialGradient(p.x, p.y, r * 0.6, p.x, p.y, hr);
+          halo.addColorStop(0, `rgba(${HINT_RGB}, 0.6)`);
+          halo.addColorStop(1, `rgba(${HINT_RGB}, 0)`);
+          g.fillStyle = halo;
+          g.beginPath();
+          g.arc(p.x, p.y, hr, 0, Math.PI * 2);
+          g.fill();
+        }
+        const pc = hinted ? HINT_GOLD : sc.pins[i % sc.pins.length]!;
         head.addColorStop(0, shade(pc, 0.55));
         head.addColorStop(0.42, pc);
         head.addColorStop(1, shade(pc, -0.45));

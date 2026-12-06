@@ -18,7 +18,7 @@ export const mulberry32 = (seed: number) => {
  * Pins on a circle, starting from their angular order around the drawing (almost untangled),
  * then random swaps until the crossing count lands in the target band (plan.md section 4.9).
  */
-export const scrambleKnot = (knot: SeedKnot, seed: number, band: [number, number] = [34, 52]): Pt[] => {
+export const scrambleKnot = (knot: SeedKnot, seed: number, band: [number, number] = [20, 30]): Pt[] => {
   const r = mulberry32(seed);
   const anchors = new Set(knot.anchors);
   const free = knot.home.map((_, i) => i).filter((i) => !anchors.has(i));
@@ -36,27 +36,32 @@ export const scrambleKnot = (knot: SeedKnot, seed: number, band: [number, number
     });
     return out;
   };
+  // A movable pin starting near its home would sew itself in before the player touches it.
+  const nearHome = (l: Pt[]) => free.filter((id) => Math.hypot(l[id]!.x - knot.home[id]!.x, l[id]!.y - knot.home[id]!.y) < 0.18).length;
+  // Random swaps until the count lands in the band with no pin near home. A swap is kept when it
+  // does not make things worse (dense drawings can start above the band and only get close to it).
+  const off = (l: Pt[], c: number) => (c < band[0] ? band[0] - c : c > band[1] ? c - band[1] : 0) + nearHome(l) * 50;
   let layout = place(order);
-  let count = countCrossings(layout, knot.edges);
-  for (let step = 0; step < 400 && count < band[0]; step++) {
+  let cost = off(layout, countCrossings(layout, knot.edges));
+  for (let step = 0; step < 800 && cost > 0; step++) {
     const i = Math.floor(r() * n);
     const j = Math.floor(r() * n);
-    if (order[i] === undefined || order[j] === undefined) continue;
-    if (i === j) continue;
+    if (order[i] === undefined || order[j] === undefined || i === j) continue;
     [order[i], order[j]] = [order[j]!, order[i]!];
     const next = place(order);
     const c = countCrossings(next, knot.edges);
-    if (c > band[1]) {
+    const nc = off(next, c);
+    if (nc > cost) {
       [order[i], order[j]] = [order[j]!, order[i]!];
       continue;
     }
     layout = next;
-    count = c;
+    cost = nc;
   }
-  // No movable pin may start near its home: it would sew itself in before the player touches it.
+  // Last resort if swaps could not clear every pin from its home.
   free.forEach((id) => {
     const h = knot.home[id]!;
-    for (let k = 0; k < 6 && Math.hypot(layout[id]!.x - h.x, layout[id]!.y - h.y) < 0.14; k++) {
+    for (let k = 0; k < 6 && Math.hypot(layout[id]!.x - h.x, layout[id]!.y - h.y) < 0.18; k++) {
       const p = layout[id]!;
       const a = Math.atan2(p.y - 0.5, p.x - 0.5) + Math.PI / 3;
       const r = Math.hypot(p.x - 0.5, p.y - 0.5) || 0.33;

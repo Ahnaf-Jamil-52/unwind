@@ -88,6 +88,9 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
   const [patchOn, setPatchOn] = useState(false);
   // Tutorial coaching: 0 = show a drag, 1 = explain snapping, 2 = point at Guess.
   const [coach, setCoach] = useState(0);
+  /** One gentle nudge per round when the picture is 30% uncovered (outside the tutorial, which has its own). */
+  const [nudge, setNudge] = useState(false);
+  const nudged = useRef(false);
   // Tutorial tour: Purl walks through the screen before the first move.
   const [tourStep, setTourStep] = useState(0);
   const [grabbed, setGrabbed] = useState(false);
@@ -238,8 +241,9 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
           vibrate(4);
           break;
         case 'hint':
-          audio.heartLost();
-          say('Here is where it belongs.', 'info');
+          // No words: the pin and its home light up gold together, with a friendly chime.
+          audio.chime();
+          vibrate(6);
           break;
         case 'release':
           audio.thump(95, 0.07);
@@ -260,6 +264,11 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
           setHud((h) => ({ ...h, progress: game.progress }));
           if (e.snapped) setCoach((c) => Math.max(c, 1));
           if (game.progress >= 0.3) setCoach((c) => Math.max(c, 2));
+          if (game.progress >= 0.3 && !nudged.current) {
+            nudged.current = true;
+            setNudge(true);
+            setTimeout(() => setNudge(false), 5000);
+          }
           audio.setProgress(game.progress);
           if (e.snapped) {
             audio.chime();
@@ -290,6 +299,8 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
       const res = await api.start({ knotId: knot.id, mode: m });
       if (challenge && init.user.username && challenge.from !== init.user.username) void api.acceptChallenge({ from: challenge.from }).catch(() => undefined);
       tokenRef.current = res.startToken;
+      nudged.current = false;
+      setNudge(false);
       songOverRef.current = false;
       setSongOver(false);
       sentVersion.current = -1;
@@ -493,7 +504,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
         : coach === 1
           ? 'Drop it close and it sews in. The picture grows stitch by stitch.'
           : 'Know what it is? Guess early for more points.';
-  const hint = canGuess && hud.progress >= 0.25;
+  const hint = canGuess && hud.progress >= 0.3;
 
   return (
     <>
@@ -652,6 +663,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
           {phase === 'play' && !leaving && (
             <div className="play-controls">
               {coachText && (!tutorial || tourStep >= TOUR.length) && <CoachLine text={coachText} mood={calledAt !== null ? 'wink' : coach === 0 ? 'idle' : coach === 1 ? 'wow' : 'think'} />}
+              {!coachText && !guided && nudge && canGuess && <CoachLine text="Know what it is? Guess early for more points." mood="think" />}
               <div className="progress-line" aria-hidden="true">
                 <span>{Math.round(hud.progress * 100)}% unwound</span>
                 <span className="progress-track">
@@ -678,7 +690,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
 
       {demo && coach === 0 && !grabbed && tourStep >= TOUR.length && <GhostTouch from={demo.from} to={demo.to} />}
       {tutorial && phase === 'play' && !leaving && tourStep < TOUR.length && (
-        <Spotlight step={TOUR[tourStep]!} index={tourStep} total={TOUR.length} onNext={() => setTourStep((s) => s + 1)} />
+        <Spotlight step={TOUR[tourStep]!} index={tourStep} total={TOUR.length} onNext={() => setTourStep((s) => s + 1)} pinAt={knot.anchors[0] !== undefined ? knot.scrambled[knot.anchors[0]]! : null} />
       )}
       {patchOn && solve && (
         <LivingPatch reveal={solve.reveal} edges={outlineEdges} theme={theme} accent={BRAND.ocean} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />

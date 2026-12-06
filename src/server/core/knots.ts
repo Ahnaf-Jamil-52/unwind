@@ -16,7 +16,12 @@ export type StoredKnot = SeedKnot & {
   source: 'daily' | 'community';
   /** The seed or community knot this daily was made from. */
   baseId: string;
+  /** Scramble rules version; older daily knots are re-scrambled on first use (see ensureDay). */
+  rules?: number;
 };
+
+/** v2 (2026-12-06): easier weekday crossing bands, no pin starting within 0.18 of home. */
+const RULES = 2;
 
 export const K = {
   knot: (id: string) => `knot:${id}`,
@@ -42,8 +47,20 @@ export const saveKnot = async (knot: StoredKnot) => {
   await redis.set(K.knot(knot.id), JSON.stringify(knot));
 };
 
+/** Starting crossings by UTC weekday (0 = Sunday): gentle on Monday, a little harder toward Saturday. */
+const WEEKDAY_BANDS: [number, number][] = [
+  [22, 28],
+  [18, 24],
+  [20, 26],
+  [22, 28],
+  [24, 30],
+  [26, 32],
+  [28, 34],
+];
+export const bandFor = (date: string): [number, number] => WEEKDAY_BANDS[new Date(`${date}T00:00:00Z`).getUTCDay()]!;
+
 const finish = (base: SeedKnot, id: string, date: string, number: number, source: StoredKnot['source'], seed: number): StoredKnot => {
-  const scrambled = scrambleKnot(base, seed);
+  const scrambled = scrambleKnot(base, seed, source === 'community' ? [20, 28] : bandFor(date));
   return {
     ...base,
     id,
@@ -55,6 +72,7 @@ const finish = (base: SeedKnot, id: string, date: string, number: number, source
     par: parFor(base),
     source,
     baseId: base.id,
+    rules: RULES,
   };
 };
 
@@ -93,6 +111,12 @@ export const ensureDay = async (date: string = todayUtc()): Promise<StoredKnot> 
     const id = await redis.get(K.daily(date));
     if (id) {
       const knot = await loadKnot(id);
+      if (knot && knot.rules !== RULES) {
+        // Made under older scramble rules: a fresh tangle of the same picture (homes never change).
+        const fresh = finish(knot, knot.id, knot.date, knot.number, knot.source, knot.seed);
+        await saveKnot({ ...fresh, baseId: knot.baseId });
+        return { ...fresh, baseId: knot.baseId };
+      }
       if (knot) return knot;
     }
     // incrBy is atomic: only the first caller sees 1 and builds the day.

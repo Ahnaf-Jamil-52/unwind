@@ -1,7 +1,7 @@
 // Game state and rules for one knot. Rendering and sound subscribe to its events.
 // Rules (revised 2026-12-06, plan.md 4.5c): every pin has one true home. Dragging shows warmth as you
 // near it; dropping close sews it in for good; after a few misses its target flashes; a pin whose
-// neighbours are all sewn glides home by itself. The knot is solved when every pin is home, so the
+// neighbour is sewn glides home if it is an end pin (one thread). The knot is solved when every pin is home, so the
 // finished picture always matches the drawing.
 
 import type { EdgeKind, Imprint, KnotReveal, MoveRecord, PublicKnot } from '../../shared/api';
@@ -38,7 +38,7 @@ const SETTLE = 0.006;
 /** A pin dropped this close to its true place is pulled in and sewn (locked). Same radius on the server. */
 export { LOCK };
 /** Warmth fades to zero this far beyond the lock radius. */
-const WARM_RANGE = 0.32;
+const WARM_RANGE = 0.42;
 /** Misses on one pin before its target is shown briefly. */
 const RESCUE_AFTER = 3;
 

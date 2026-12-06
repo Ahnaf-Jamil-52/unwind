@@ -96,7 +96,10 @@ export const readLayout = (knot: StoredKnot, layout: unknown): Pt[] | null =>
 
 const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < LOCK;
 
-/** Pins within LOCK of home, plus cascades (a pin whose every neighbour is sewn), repeated until stable. */
+/**
+ * Pins within LOCK of home, plus cascades: an end pin (one thread) whose neighbour is sewn glides home
+ * by itself. Pins inside the drawing always need the player. Repeated until stable.
+ */
 export const sewnPins = (knot: StoredKnot, layout: Pt[]): Set<number> => {
   const sewn = new Set<number>(knot.anchors);
   layout.forEach((p, i) => {
@@ -107,7 +110,7 @@ export const sewnPins = (knot: StoredKnot, layout: Pt[]): Set<number> => {
   while (grew) {
     grew = false;
     nbrs.forEach((list, id) => {
-      if (!sewn.has(id) && list.length > 0 && list.every((n) => sewn.has(n))) {
+      if (!sewn.has(id) && list.length === 1 && sewn.has(list[0]!)) {
         sewn.add(id);
         grew = true;
       }

@@ -312,7 +312,7 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
       return delay({ startToken: `mock-${Date.now()}`, serverTime: Date.now(), hearts });
     },
     moveBatch: async (req) => {
-      // Sew in pins dropped within LOCK of home, then cascade: a pin whose every neighbour is home follows.
+      // Sew in pins dropped within LOCK of home, then cascade: an end pin (one thread) follows its sewn neighbour.
       const home = new Set<number>(knot.anchors);
       const homes: { id: number; x: number; y: number }[] = [];
       req.layout.forEach((pt, id) => {
@@ -328,7 +328,7 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
         knot.home.forEach((h, id) => {
           if (home.has(id)) return;
           const nbrs = knot.edges.filter(([a, b]) => a === id || b === id).map(([a, b]) => (a === id ? b : a));
-          if (nbrs.length > 0 && nbrs.every((n) => home.has(n))) {
+          if (nbrs.length === 1 && home.has(nbrs[0]!)) {
             home.add(id);
             homes.push({ id, x: h.x, y: h.y });
             grew = true;

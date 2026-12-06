@@ -866,6 +866,7 @@ Add newest entries at the bottom. Format: `YYYY-MM-DD HH:MM UTC | name | what wa
 
 - 2026-12-05 | Shawki | Icons pass (line icons, no emojis), leaderboard scores aligned with fixed columns, Reddit avatars with initials fallback, buttons never wrap. Client and mock for Challenge a friend, logged-out play, daily reminder switch, Join button, streak flair note, live presence. | Next (Ahnaf): endpoints in 7.10b and the table in 7.9, share image in the daily post job, push copy submitted for approval. | Blockers: same.
 - 2026-12-05 | Shawki | Calendar of past knots (UI plus mock with 14 days of history). | Next (Shawki): knot maker form and stitch editor. Next (Ahnaf): `/api/archive` and `/api/init?date=` (7.9, 7.10c). | Blockers: same.
+- 2026-12-06 | Shawki | Client complete: new mechanics (4.5c), blue palette, Purl mascot and spotlight tutorial, knot maker with polish, moderator tools, community browser, calendar and sky, crowd replay, rope threads, ambient life, 11 knots. Full UI pass on 6 sizes (no scrolling, 132 screens). Production builds no longer fall back to the mock. Handoff written: `HANDOFF-ahnaf.md`. | Next (Ahnaf): everything in HANDOFF-ahnaf.md, live on the test subreddit by Monday night. Next (Shawki): README and Devpost story. | Blockers: server endpoints.
 ---
 
 ## 18. Open questions

@@ -142,17 +142,19 @@ const serverApi: UnwindApi = {
 const forcedMock = import.meta.env.VITE_UNWIND_MOCK === '1';
 
 /**
- * Picks the real server when it answers /api/init with a knot, otherwise the local mock.
- * This keeps the UI playable before the backend endpoints exist.
+ * Picks the real server when it answers /api/init with a knot. The local mock is used only in
+ * development (npm run dev:ui, or VITE_UNWIND_MOCK=1); production builds surface the error.
  */
 export const connectApi = async (): Promise<{ api: UnwindApi; init: InitResponse }> => {
   if (!forcedMock) {
     try {
       const init = await serverApi.init();
       if (init && init.type === 'init' && init.knot) return { api: serverApi, init };
-    } catch {
-      // fall through to the mock
+    } catch (err) {
+      // On Reddit (production builds) never fall back to fake data: show the error instead.
+      if (!import.meta.env.DEV) throw err;
     }
+    if (!import.meta.env.DEV) throw new Error('No knot from the server');
   }
   const mock = createMockApi();
   return { api: mock, init: await mock.init() };

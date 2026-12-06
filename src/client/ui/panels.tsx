@@ -3,7 +3,7 @@ import type { ChallengeData, InitResponse, SolveResponse } from '../../shared/ap
 import { formatDate, pct, withArticle } from './format';
 import { Mascot, type MascotMood } from './Mascot';
 import { audio } from '../audio/engine';
-import { BellIcon, CalendarIcon, ClockIcon, CloseIcon, GuessDot, UserIcon } from './icons';
+import { BellIcon, CalendarIcon, CloseIcon, GuessDot, UserIcon } from './icons';
 
 
 // ---------- Small shared pieces ----------
@@ -206,6 +206,45 @@ const useCountUp = (target: number, ms = 1100, delay = 250): number => {
   return v;
 };
 
+/** When today's players called it, in 10% bands. Your band is highlighted; a tick marks the average. */
+const CrowdChart = ({ hist, you, avg }: { hist: number[]; you: number | null; avg: number | null }) => {
+  const max = Math.max(...hist, 0.01);
+  const yours = you === null ? -1 : Math.min(9, Math.floor(you * 10));
+  return (
+    <figure className="crowd" aria-label={`When Reddit called it${avg !== null ? `, average ${pct(avg)}` : ''}${you !== null ? `, you at ${pct(you)}` : ''}`}>
+      <figcaption>
+        <span>When Reddit called it</span>
+        {avg !== null && <span className="crowd-avg-label">Average {pct(avg)}</span>}
+      </figcaption>
+      <div className="crowd-bars" aria-hidden="true">
+        {hist.map((h, i) => (
+          <span key={i} className={i === yours ? 'is-you' : ''} style={{ height: `${Math.max(6, (h / max) * 100)}%`, animationDelay: `${i * 40}ms` }} />
+        ))}
+        {avg !== null && <i className="crowd-avg" style={{ left: `${avg * 100}%` }} />}
+      </div>
+      <div className="crowd-axis" aria-hidden="true">
+        <span>Early</span>
+        {yours >= 0 && (
+          <span className="crowd-you" style={{ left: `${(yours + 0.5) * 10}%` }}>
+            You
+          </span>
+        )}
+        <span>Late</span>
+      </div>
+    </figure>
+  );
+};
+
+/** Tomorrow's knot as a few soft blurred blobs: a promise, never a spoiler. */
+const Silhouette = ({ shapes }: { shapes: { x: number; y: number }[][] }) => (
+  <svg className="silhouette" width="30" height="30" viewBox="0 0 1 1" aria-hidden="true">
+    <circle cx="0.5" cy="0.5" r="0.5" className="silhouette-disc" />
+    {shapes.map((pts, i) => (
+      <polygon key={i} points={pts.map((p) => `${p.x},${p.y}`).join(' ')} />
+    ))}
+  </svg>
+);
+
 const useCountdown = (iso: string): string => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -229,9 +268,10 @@ type ResultCardProps = {
   challenge: ChallengeData | null;
   isMember: boolean;
   onJoin: () => void;
+  onWall: () => void;
 };
 
-export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, challenge, isMember, onJoin }: ResultCardProps) => {
+export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, challenge, isMember, onJoin, onWall }: ResultCardProps) => {
   const score = solve.score;
   const total = useCountUp(score?.total ?? 0);
   // A soft tick as the score climbs, at most every 45 ms.
@@ -282,11 +322,20 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
         solve.percentile !== null && <p className="body is-muted">Better than {pct(solve.percentile)} of today's players.</p>
       )}
       {solve.newFlair && <p className="flair">New flair: {solve.newFlair}</p>}
+      {solve.topWrongGuess && (
+        <button className="wall-teaser" onClick={onWall}>
+          <span className="wall-teaser-text">
+            <small>Top wrong guess</small>
+            <b>"{solve.topWrongGuess.guess}"</b>
+          </span>
+          <span className="wall-teaser-go">See the wall</span>
+        </button>
+      )}
 
       {score && (
         <>
           <button className="btn is-text is-start" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? 'Hide breakdown' : 'See breakdown'}
+            {open ? 'Hide details' : 'See details'}
           </button>
           {open && (
             <dl className="breakdown">
@@ -308,6 +357,7 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
               </div>
             </dl>
           )}
+          {open && solve.guessHistogram.length === 10 && <CrowdChart hist={solve.guessHistogram} you={score.calledAtP} avg={solve.crowdAvgGuessP} />}
         </>
       )}
 
@@ -327,10 +377,10 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
         </button>
       )}
       <p className="meta is-center">
-        <span className="with-icon">
-          <ClockIcon size={15} /> Next knot in {countdown}
+        <span className="with-icon tomorrow">
+          <Silhouette shapes={init.tomorrow.silhouette} />
+          Tomorrow by u/{init.tomorrow.creator} in {countdown}
         </span>
-        <span aria-hidden="true">/</span>
         <button className="btn is-text is-inline-meta" onClick={onCalm}>
           Play again, untimed
         </button>

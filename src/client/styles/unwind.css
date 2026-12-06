@@ -593,6 +593,66 @@ p, h1, h2 { margin: 0; }
 }
 .btn.join { align-self: center; padding: 0; min-height: 36px; color: var(--accent-card); }
 
+/* ---------- Wrong-guess wall ---------- */
+.wall-teaser {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 48px;
+  margin-top: var(--space-1);
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--chip);
+  color: var(--text-muted);
+  font: 700 14px/1.3 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.wall-teaser b { color: var(--text); }
+.wall-teaser-text { display: grid; min-width: 0; }
+.wall-teaser-text small { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.wall-teaser-text b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wall-teaser-go { flex: none; color: var(--accent-card); font-weight: 800; white-space: nowrap; }
+.wall-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wall-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 10px 10px 16px;
+  border-radius: 16px;
+  background: var(--chip);
+  animation: rise 360ms var(--ease-out) both;
+}
+.wall-row.is-voted { box-shadow: inset 0 0 0 2px var(--accent-card); }
+.wall-guess { display: grid; gap: 2px; min-width: 0; }
+.wall-guess b { font-family: var(--font-display); font-weight: 600; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wall-guess small { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.wall-mine { padding: 1px 7px; border-radius: 999px; background: var(--accent-card); color: var(--accent-card-ink); font-size: 11px; font-weight: 800; }
+.wall-vote {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: 800 14px var(--font-body);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out), color 160ms;
+}
+.wall-vote:active:not(:disabled) { transform: scale(0.92); }
+.wall-vote:disabled { cursor: default; }
+.wall-row:not(.is-voted) .wall-vote:disabled { opacity: 0.55; }
+.wall-row.is-voted .wall-vote { color: var(--accent-card); }
+
 /* ---------- Share sheet ---------- */
 .share-card {
   margin-top: var(--space-4);
@@ -760,6 +820,23 @@ p, h1, h2 { margin: 0; }
   margin: var(--space-1) 0;
 }
 .score span { font-family: var(--font-body); font-size: 15px; font-weight: 700; letter-spacing: 0; color: var(--text-muted); }
+/* Crowd chart inside the result details */
+.crowd { margin: var(--space-2) 0 0; animation: fade-in 240ms ease both; }
+.crowd figcaption { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; color: var(--text-muted); margin-bottom: var(--space-2); }
+.crowd-avg-label { color: var(--text); }
+.crowd-bars { position: relative; display: grid; grid-template-columns: repeat(10, 1fr); align-items: end; gap: 4px; height: 56px; }
+.crowd-bars span { display: block; border-radius: 5px 5px 2px 2px; background: var(--chip); transform-origin: bottom; animation: bar-grow 480ms var(--ease-out) both; }
+.crowd-bars span.is-you { background: var(--accent-card); }
+.crowd-avg { position: absolute; top: -4px; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; opacity: 0.55; }
+.crowd-axis { position: relative; display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.crowd-you { position: absolute; top: 0; transform: translateX(-50%); color: var(--accent-card); font-weight: 800; }
+@keyframes bar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+/* Tomorrow teaser */
+.tomorrow { gap: 8px; }
+.result .meta.is-center { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.silhouette { flex: none; border-radius: 50%; }
+.silhouette-disc { fill: var(--chip); }
+.silhouette polygon { fill: var(--accent-card); opacity: 0.75; filter: blur(0.045px); }
 .breakdown { margin: 0; display: grid; gap: var(--space-2); animation: fade-in 240ms ease both; }
 .breakdown div { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .breakdown dd { margin: 0; color: var(--text); }

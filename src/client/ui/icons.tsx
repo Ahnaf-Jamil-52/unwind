@@ -200,3 +200,9 @@ export const SettingsIcon = ({ size = 22 }: Ic) => (
     <circle cx="9" cy="17" r="2.2" />
   </Line>
 );
+/** Reddit-style upvote arrow (outline, or filled when voted). */
+export const UpvoteIcon = ({ size = 20, filled = false }: Ic & { filled?: boolean }) => (
+  <Line size={size}>
+    <path d="M12 4.5 4.5 12.5H9v7h6v-7h4.5Z" fill={filled ? 'currentColor' : 'none'} />
+  </Line>
+);

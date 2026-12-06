@@ -3,6 +3,8 @@
 // server-side progress, scoring formulas in section 4.6).
 
 import type {
+  WallEntry,
+  WallResponse,
   ArchiveDay,
   ArchiveResponse,
   AttemptSummary,
@@ -106,6 +108,18 @@ const imprintFor = (knot: SeedKnot, p: number) => {
 };
 
 const SNAP = 0.08;
+
+/** Preview wrong guesses per knot, most common first. Real ones come from players (section 4.11). */
+const WALL_GUESSES: Record<string, string[]> = {
+  k_whale: ['submarine', 'a big bean', 'my cat after dinner', 'cloud', 'shoe', 'blimp'],
+  k_bird: ['paper plane', 'airplane', 'boomerang', 'pizza slice', 'origami', 'a kite'],
+  k_cat: ['owl', 'fox', 'batman', 'a crown', 'house with ears', 'bear'],
+  k_sailboat: ['shark fin', 'tent', 'pizza on a plate', 'arrow', 'a slice of cake', 'flag'],
+  k_rocket: ['pencil', 'lighthouse', 'carrot', 'bottle', 'space needle', 'firework'],
+};
+
+/** Preview crowd: when today's players called it, in 10% bands (a soft hump around 40 to 50%). */
+const HISTOGRAM = [0.02, 0.05, 0.09, 0.15, 0.2, 0.18, 0.13, 0.09, 0.06, 0.03];
 
 // Fake players for the local leaderboard preview.
 const PLAYERS = [
@@ -214,6 +228,27 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
   const startCrossings = countCrossings(scrambled, knot.edges);
   const par = Math.max(6, Math.round(knot.home.length * 0.75));
   const STORE_KEY = `${STORE_KEY_BASE}-${knot.id}`;
+  const WALL_MINE = `unwind-mock-wall-mine-${knot.id}`;
+  const WALL_VOTE = `unwind-mock-wall-vote-${knot.id}`;
+  /** Preview wall: the knot's own funny wrong guesses with believable counts, plus yours. */
+  const wallFor = (): WallResponse => {
+    const base = WALL_GUESSES[knot.id.split('_').slice(0, 2).join('_')] ?? [];
+    const mine = new Set<string>(JSON.parse(localStorage.getItem(WALL_MINE) ?? '[]') as string[]);
+    const votedFor = localStorage.getItem(WALL_VOTE);
+    const entries: WallEntry[] = base.map((guess, i) => ({ guess, count: Math.round(212 / (i + 1) + ((i * 37) % 11)), votes: Math.round(140 / (i + 1.4)) + ((i * 13) % 7), mine: mine.has(guess) }));
+    mine.forEach((g) => {
+      if (!entries.some((e) => e.guess === g)) entries.push({ guess: g, count: 1, votes: 0, mine: true });
+    });
+    entries.forEach((e) => {
+      if (e.guess === votedFor) e.votes += 1;
+    });
+    entries.sort((a, b) => b.votes - a.votes);
+    return { entries, votedFor };
+  };
+  const topWrong = () => {
+    const base = WALL_GUESSES[knot.id.split('_').slice(0, 2).join('_')] ?? [];
+    return base[0] ? { guess: base[0], count: 212 } : null;
+  };
   // ?guest=1 previews the logged-out experience.
   const guest = params.has('guest');
   if (offset === 0 && params.has('reset')) {
@@ -269,7 +304,11 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
           palette: knot.palette,
         },
         attempt,
-        tomorrow: { creator: nextKnot.creator, startsAt: tomorrow.toISOString() },
+        tomorrow: {
+          creator: nextKnot.creator,
+          startsAt: tomorrow.toISOString(),
+          silhouette: nextKnot.regions.map((reg) => simplify(reg.nodes.map((i) => nextKnot.home[i]!), 0.13)),
+        },
         todaySolvers: 1204,
       });
     },
@@ -309,12 +348,15 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
       }
       if (knot.close.includes(g)) return delay({ result: 'close', p, points: 0, heartsLeft: hearts });
       hearts -= 1;
+      const mine = new Set<string>(JSON.parse(localStorage.getItem(WALL_MINE) ?? '[]') as string[]);
+      if (g) mine.add(g);
+      localStorage.setItem(WALL_MINE, JSON.stringify([...mine]));
       return delay({ result: 'wrong', p, points: 0, heartsLeft: hearts });
     },
     solve: async (req): Promise<SolveResponse> => {
       const reveal = { answer: knot.answer, home: knot.home, regions: knot.regions, dots: knot.dots, motion: knot.motion, facing: knot.facing };
       if (mode === 'calm') {
-        return delay({ score: null, reveal, rank: null, percentile: null, crowdAvgGuessP: 0.47, solvers: 1205, streak: 5, newFlair: null });
+        return delay({ score: null, reveal, rank: null, percentile: null, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: 1205, streak: 5, newFlair: null, topWrongGuess: topWrong() });
       }
       const guess = calledAtP === null ? 0 : Math.round(600 * Math.pow(1 - calledAtP, 1.2));
       const untangle = req.finishedInTime ? 250 : 0;
@@ -337,7 +379,7 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
       const percentile = Math.min(0.99, Math.max(0.05, score.total / 1000 + 0.15));
       // Preview: today's solve takes the streak from 4 to 5; pretend milestone 7 for the flair demo with ?flair=1.
       const newFlair = params.has('flair') ? '7 day streak' : null;
-      return delay({ score, reveal, rank: Math.max(1, Math.round((1 - percentile) * 1205)), percentile, crowdAvgGuessP: 0.47, solvers: 1205, streak: 5, newFlair });
+      return delay({ score, reveal, rank: Math.max(1, Math.round((1 - percentile) * 1205)), percentile, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: 1205, streak: 5, newFlair, topWrongGuess: topWrong() });
     },
     share: async () => delay({ ok: true, text: 'shared' }),
     leaderboard: async (req): Promise<LeaderboardResponse> => {
@@ -405,6 +447,11 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
     openDay: async (d) => {
       const api = createMockApi(d);
       return { api, init: await api.init() };
+    },
+    wall: async () => delay(wallFor()),
+    voteWall: async (_knotId, guess) => {
+      if (!localStorage.getItem(WALL_VOTE)) localStorage.setItem(WALL_VOTE, guess);
+      return delay(wallFor());
     },
     acceptChallenge: async (req) => {
       const friends = new Set<string>(JSON.parse(localStorage.getItem(FRIENDS_KEY) ?? '[]') as string[]);

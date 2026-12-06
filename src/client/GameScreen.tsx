@@ -11,6 +11,7 @@ import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
 import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SettingsIcon, SoundIcon, ThreadIcon } from './ui/icons';
 import { SettingsSheet } from './ui/settings';
+import { WallSheet } from './ui/wall';
 import { CalendarSheet } from './ui/calendar';
 import { CoachLine, GhostTouch, TutorialDone, TutorialStart } from './ui/Coach';
 import { countCrossings, type Pt } from '../shared/geometry';
@@ -70,6 +71,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
   const [boardOpen, setBoardOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [wallOpen, setWallOpen] = useState(false);
   const [opening, setOpening] = useState(false);
   const [songOver, setSongOver] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -248,7 +250,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
           break;
       }
     });
-  }, [game, finish, syncLayout]);
+  }, [game, finish, syncLayout, say]);
 
   const start = async (m: Mode) => {
     if (busy) return;
@@ -580,6 +582,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
               challenge={challenge}
               isMember={isMember}
               onJoin={() => void join()}
+              onWall={() => (audio.swish(), setWallOpen(true))}
             />
           )}
           {phase === 'play' && !leaving && (
@@ -646,6 +649,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
           }}
         />
       )}
+      {wallOpen && <WallSheet api={api} knotId={knot.id} onClose={() => setWallOpen(false)} />}
       {settingsOpen && (
         <SettingsSheet
           onClose={() => setSettingsOpen(false)}

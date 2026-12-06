@@ -1,6 +1,7 @@
 import { connectRealtime } from '@devvit/web/client';
 import type {
   AcceptChallengeRequest,
+  WallResponse,
   ArchiveResponse,
   NotificationsRequest,
   NotificationsResponse,
@@ -33,6 +34,9 @@ export type UnwindApi = {
   share(knotId: string): Promise<ShareResponse>;
   leaderboard(req: LeaderboardRequest): Promise<LeaderboardResponse>;
   setFriend(req: FriendRequest): Promise<FriendResponse>;
+  /** Today's wrong-guess wall, and casting your one vote. */
+  wall(knotId: string): Promise<WallResponse>;
+  voteWall(knotId: string, guess: string): Promise<WallResponse>;
   /** Calendar of past knots (never includes answers). */
   archive(): Promise<ArchiveResponse>;
   /** Load the knot of a given day (YYYY-MM-DD) in place of the current one. */
@@ -65,6 +69,8 @@ const serverApi: UnwindApi = {
   leaderboard: (req) =>
     json<LeaderboardResponse>(`/api/leaderboard/${encodeURIComponent(req.knotId)}?scope=${req.scope}&period=${req.period}`),
   setFriend: (req) => json<FriendResponse>('/api/friends', req),
+  wall: (knotId) => json<WallResponse>(`/api/wall/${encodeURIComponent(knotId)}`),
+  voteWall: (knotId, guess) => json<WallResponse>('/api/wall/vote', { knotId, guess }),
   archive: () => json<ArchiveResponse>('/api/archive'),
   openDay: async (date) => ({ api: serverApi, init: await json<InitResponse>(`/api/init?date=${encodeURIComponent(date)}`) }),
   acceptChallenge: (req) => json<FriendResponse>('/api/challenge/accept', req),

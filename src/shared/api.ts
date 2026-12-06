@@ -83,7 +83,8 @@ export type InitResponse = {
   isToday: boolean;
   knot: PublicKnot;
   attempt: AttemptSummary | null;
-  tomorrow: { creator: string; startsAt: string };
+  /** silhouette: a few very rough blobs of tomorrow's picture (heavily simplified, never readable). */
+  tomorrow: { creator: string; startsAt: string; silhouette: Pt[][] };
   todaySolvers: number;
   /** Players with the post open right now (live presence). */
   playingNow: number;
@@ -142,10 +143,14 @@ export type SolveResponse = {
   rank: number | null;
   percentile: number | null; // share of today's solvers you beat, 0..1
   crowdAvgGuessP: number | null;
+  /** Share of today's correct callers in each 10% band of progress (10 numbers summing to 1). */
+  guessHistogram: number[];
   solvers: number;
   streak: number;
   /** A flair newly earned with this solve (streak milestones 3, 7, 30), else null. */
   newFlair: string | null;
+  /** The most common wrong guess today, for the teaser on the result card. */
+  topWrongGuess: { guess: string; count: number } | null;
 };
 
 export type ShareResponse = { ok: boolean; text: string };
@@ -219,3 +224,19 @@ export type ArchiveDay = {
 
 /** GET /api/archive: every published day up to today, oldest first. */
 export type ArchiveResponse = { days: ArchiveDay[]; today: string };
+
+// ---------- Wrong-guess wall ----------
+
+/** One wrong guess on today's wall. Guesses are normalised and profanity-filtered on the server. */
+export type WallEntry = {
+  guess: string;
+  /** How many players guessed it. */
+  count: number;
+  votes: number;
+  /** You guessed this yourself. */
+  mine: boolean;
+};
+
+/** GET /api/wall/:knotId (only after you finished today's knot). votedFor is your one vote today. */
+export type WallResponse = { entries: WallEntry[]; votedFor: string | null };
+export type WallVoteRequest = { knotId: string; guess: string };

@@ -472,8 +472,8 @@ Also a moderator menu action "Post today's knot now" for manual recovery.
 | `POST /api/guess` | `{ startToken, text, layout }` | `{ result: 'correct' or 'wrong' or 'close', p, points?, heartsLeft, answer? }` |
 | `POST /api/attempt/solve` | `{ startToken, layout, moveLog, releaseBeatOffsetMs }` | `{ score breakdown, rank, percentile, answer, home, streak, sky }` |
 | `GET /api/stats/:knotId` | none | crowd stats, histogram, heat grid, solve count |
-| `GET /api/wall/:knotId` | none | top wrong guesses (only after the user finished) |
-| `POST /api/wall/vote` | `{ knotId, guess }` | ok |
+| `GET /api/wall/:knotId` | none | `WallResponse` (only after the user finished); `SolveResponse` also carries `topWrongGuess`, `guessHistogram`, and init `tomorrow.silhouette` |
+| `POST /api/wall/vote` | `{ knotId, guess }` | `WallResponse` (one vote per user per day) |
 | `POST /api/share` | `{ knotId }` | posts the spoiler-free comment as the user |
 | `GET /api/leaderboard/:knotId` | none | top 50 plus the user's rank |
 | `POST /api/challenge/accept` | `{ from }` | `FriendResponse`; makes the two players friends both ways |
@@ -644,14 +644,14 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 ### T4 Community and crowd
 **M1 Shawki**
 - [x] Dropped: lanterns (replaced by the live player count)
-- [ ] Crowd panel: average guess point and histogram ("you beat X%" is done)
+- [x] Crowd panel: "See details" holds the points breakdown and a chart of when Reddit called it (your band highlighted, average marked)
 - [ ] Heatmap time-lapse replay
-- [ ] Wrong-guess wall with one vote per day
+- [x] Wrong-guess wall with one upvote per day, your own guesses tagged, teaser on the result card
 - [ ] Streak sky screen with constellations and milestones
 - [ ] ON HOLD: Knot maker for approved members: form (answer, aliases, near misses, palette, motion, mood) plus stitch editor (place, tie, undo, live crossing warning, preview, self-solve test, submit to the mod queue)
 - [ ] ON HOLD (with the knot maker): Community knots browser
 - [x] Share sheet (spoiler-free card, post as comment, copy result and link)
-- [ ] Tomorrow teaser: blurred silhouette of tomorrow's knot and its creator (countdown done)
+- [x] Tomorrow teaser: blurred silhouette of tomorrow's knot, its creator and the countdown
 
 **M1 Shawki, added during the build (done)**
 - [x] Opening scene on every visit (brand mark, wordmark, tagline), tap unlocks audio

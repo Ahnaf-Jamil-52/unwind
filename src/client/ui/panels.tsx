@@ -78,7 +78,7 @@ export const StartCard = ({ init, onStart, busy, leaving = false, challenge, pla
       </p>
       <div className="card-head">
         <h1 className="title" id="start-title">
-          Knot No. {knot.number}
+          {init.source === 'community' ? 'Community knot' : `Knot No. ${knot.number}`}
         </h1>
         <Mascot mood={done ? 'sleepy' : challenge ? 'wow' : guest ? 'wink' : 'idle'} size={64} />
       </div>
@@ -99,7 +99,11 @@ export const StartCard = ({ init, onStart, busy, leaving = false, challenge, pla
       ) : (
         <>
           <p className="body">
-            {init.isToday ? 'Untangle the threads. Guess the picture early for more points.' : 'A past knot. Guess early for more points. Your streak stays safe.'}
+            {init.source === 'community'
+              ? `Drawn by u/${knot.creator}. Guess early for more points. Your streak stays safe.`
+              : init.isToday
+                ? 'Untangle the threads. Guess the picture early for more points.'
+                : 'A past knot. Guess early for more points. Your streak stays safe.'}
           </p>
           <button className="btn is-primary is-wide" disabled={busy} onClick={() => onStart('ranked')}>
             Start
@@ -237,7 +241,7 @@ const CrowdChart = ({ hist, you, avg }: { hist: number[]; you: number | null; av
 };
 
 /** Tomorrow's knot as a few soft blurred blobs: a promise, never a spoiler. */
-const Silhouette = ({ shapes }: { shapes: { x: number; y: number }[][] }) => (
+export const Silhouette = ({ shapes }: { shapes: { x: number; y: number }[][] }) => (
   <svg className="silhouette" width="30" height="30" viewBox="0 0 1 1" aria-hidden="true">
     <circle cx="0.5" cy="0.5" r="0.5" className="silhouette-disc" />
     {shapes.map((pts, i) => (

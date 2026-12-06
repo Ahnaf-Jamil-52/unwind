@@ -83,6 +83,8 @@ export type InitResponse = {
   community: string;
   /** False when a past knot was opened from the calendar (GET /api/init?date=YYYY-MM-DD). */
   isToday: boolean;
+  /** 'community' when a community knot was opened (GET /api/init?knotId=...). */
+  source?: 'daily' | 'community';
   knot: PublicKnot;
   attempt: AttemptSummary | null;
   /** silhouette: a few very rough blobs of tomorrow's picture (heavily simplified, never readable). */
@@ -270,3 +272,19 @@ export type WallVoteRequest = { knotId: string; guess: string };
  */
 export type SubmitKnotRequest = { draft: import('./maker').KnotDraft; selfSolveMoves: number };
 export type SubmitKnotResponse = { id: string; status: 'pending'; queuePosition: number };
+
+// ---------- Community knots ----------
+
+/** One approved community knot. Never includes the answer or the drawing. */
+export type CommunityKnot = {
+  knotId: string;
+  creator: string;
+  solvers: number;
+  upvotes: number;
+  status: 'solved' | 'played' | 'new';
+  postedAt: string;
+  /** A few soft blobs of the picture, heavily simplified (never readable). */
+  silhouette: Pt[][];
+};
+/** GET /api/community?sort=top|new */
+export type CommunityResponse = { knots: CommunityKnot[] };

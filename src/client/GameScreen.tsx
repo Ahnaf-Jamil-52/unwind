@@ -40,6 +40,8 @@ type GameScreenProps = {
   challenge: ChallengeData | null;
   /** Swap in the knot of another day (from the calendar). Resolves false if it failed. */
   onOpenDay: (date: string) => Promise<boolean>;
+  /** Swap in a community knot. Resolves false if it failed. */
+  onOpenCommunity?: ((knotId: string) => Promise<boolean>) | undefined;
   /** First-launch tutorial round: home layout (known locally for the house) and the exit. */
   tutorial?: { home: Pt[]; onDone: () => void } | undefined;
   /** Knot maker test round: the maker untangles their own drawing once before sending it. */
@@ -50,7 +52,7 @@ type GameScreenProps = {
   onTutorial?: (() => void) | undefined;
 };
 
-export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutorial, makerTest, onMake }: GameScreenProps) => {
+export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, tutorial, onTutorial, makerTest, onMake }: GameScreenProps) => {
   // Guided rounds (tutorial, maker test) hide the daily extras.
   const guided = !!tutorial || !!makerTest;
   const knot = init.knot;
@@ -512,8 +514,8 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
               <Lockup size={26} color="var(--accent)" />
             ) : (
               <div className="knot-no">
-                <small>{mode === 'calm' ? 'Calm' : init.isToday ? 'Daily' : shortDate(knot.date)}</small>
-                <strong>No. {knot.number}</strong>
+                <small>{init.source === 'community' ? 'Community' : mode === 'calm' ? 'Calm' : init.isToday ? 'Daily' : shortDate(knot.date)}</small>
+                <strong>{init.source === 'community' ? `u/${knot.creator}` : `No. ${knot.number}`}</strong>
               </div>
             )}
           </div>
@@ -695,6 +697,17 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
           current={knot.date}
           busy={opening}
           onClose={() => setCalendarOpen(false)}
+          onPickCommunity={(knotId) => {
+            if (!onOpenCommunity) return;
+            audio.tap();
+            setOpening(true);
+            void onOpenCommunity(knotId).then((ok) => {
+              if (!ok) {
+                setOpening(false);
+                say('Could not open that knot', 'bad');
+              }
+            });
+          }}
           onPick={(date) => {
             audio.tap();
             setOpening(true);

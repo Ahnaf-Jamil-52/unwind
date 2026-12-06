@@ -1,7 +1,8 @@
 // Calendar of past knots. One job: pick a day and play it. Never shows an answer.
 
 import { useEffect, useMemo, useState } from 'react';
-import type { ArchiveDay, ArchiveResponse } from '../../shared/api';
+import type { ArchiveDay, ArchiveResponse, CommunityResponse } from '../../shared/api';
+import { Silhouette } from './panels';
 import type { UnwindApi } from '../net/api';
 import { formatDate } from './format';
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from './icons';
@@ -104,6 +105,55 @@ const Sky = ({ data }: { data: ArchiveResponse }) => {
   );
 };
 
+/** Approved knots made by the community. Shows the maker and the crowd, never the picture. */
+const CommunityList = ({ api, busy, onPick }: { api: UnwindApi; busy: boolean; onPick: (knotId: string) => void }) => {
+  const [sort, setSort] = useState<'top' | 'new'>('top');
+  const [list, setList] = useState<CommunityResponse | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .community(sort)
+      .then((r) => !cancelled && setList(r))
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [api, sort]);
+  return (
+    <div className="community">
+      <div className="seg is-small" role="tablist" aria-label="Sort">
+        {(['top', 'new'] as const).map((s) => (
+          <button key={s} role="tab" aria-selected={sort === s} className={sort === s ? 'is-on' : ''} onClick={() => setSort(s)}>
+            {s === 'top' ? 'Top' : 'New'}
+          </button>
+        ))}
+      </div>
+      <p className="body is-muted cal-note">Knots drawn by approved makers. Each one has its own leaderboard.</p>
+      {failed && <p className="body is-muted lb-empty">Could not load community knots.</p>}
+      {!failed && !list && <p className="body is-muted lb-empty">Loading</p>}
+      {list && (
+        <ol className="community-list">
+          {list.knots.map((k, i) => (
+            <li key={k.knotId} className="community-row" style={{ animationDelay: `${i * 40}ms` }}>
+              <Silhouette shapes={k.silhouette} />
+              <span className="community-text">
+                <b>u/{k.creator}</b>
+                <small>
+                  {k.solvers.toLocaleString('en-US')} solved <span aria-hidden="true">/</span> {k.upvotes.toLocaleString('en-US')} upvotes
+                </small>
+              </span>
+              <button className={`btn ${k.status === 'solved' ? 'is-secondary' : 'is-primary'}`} disabled={busy} onClick={() => onPick(k.knotId)}>
+                {k.status === 'solved' ? 'Replay' : 'Play'}
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+};
+
 const statusText = (d: ArchiveDay) =>
   d.status === 'solved'
     ? d.score !== null
@@ -118,6 +168,8 @@ type CalendarSheetProps = {
   /** Date of the knot on screen now. */
   current: string;
   onPick: (date: string) => void;
+  /** Open a community knot. */
+  onPickCommunity: (knotId: string) => void;
   onClose: () => void;
   busy: boolean;
 };
@@ -126,6 +178,7 @@ export const CalendarSheet = ({
   api,
   current,
   onPick,
+  onPickCommunity,
   onClose,
   busy,
 }: CalendarSheetProps) => {
@@ -134,7 +187,7 @@ export const CalendarSheet = ({
   const [version, setVersion] = useState(0);
   const [month, setMonth] = useState(() => current.slice(0, 7));
   const [selected, setSelected] = useState(current);
-  const [tab, setTab] = useState<'calendar' | 'sky'>('calendar');
+  const [tab, setTab] = useState<'calendar' | 'sky' | 'community'>('calendar');
 
   useEffect(() => {
     let cancelled = false;
@@ -187,7 +240,7 @@ export const CalendarSheet = ({
         >
           <CloseIcon />
         </button>
-        <h2 id="cal-title">{tab === 'sky' ? 'Your sky' : 'Past knots'}</h2>
+        <h2 id="cal-title">{tab === 'sky' ? 'Your sky' : tab === 'community' ? 'Community knots' : 'Past knots'}</h2>
         <div className="seg" role="tablist" aria-label="View">
           <button
             role="tab"
@@ -205,8 +258,18 @@ export const CalendarSheet = ({
           >
             Your sky
           </button>
+          <button
+            role="tab"
+            aria-selected={tab === 'community'}
+            className={tab === 'community' ? 'is-on' : ''}
+            onClick={() => setTab('community')}
+          >
+            Community
+          </button>
         </div>
-        {tab === 'sky' ? (
+        {tab === 'community' ? (
+          <CommunityList api={api} busy={busy} onPick={onPickCommunity} />
+        ) : tab === 'sky' ? (
           data ? (
             <Sky data={data} />
           ) : (

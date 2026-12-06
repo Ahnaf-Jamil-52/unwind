@@ -214,14 +214,20 @@ const attemptFor = (knotId: string, offset: number): AttemptSummary | null => {
 };
 
 /** `override` plays a fixed knot (the first-launch tutorial) with a gentle tangle. */
-export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => {
+// ---------- Community preview ----------
+const COMMUNITY_MAKERS = ['loose_thread', 'skein_queen', 'tangle_tamer', 'hem_and_haw', 'linen_and_ink', 'velvet_fox', 'spool_and_spark'];
+/** Preview community knots reuse the seed drawings under community makers' names. */
+const communitySeeds = () =>
+  SEED_KNOTS.slice(0, COMMUNITY_MAKERS.length).map((k, i) => ({ ...k, id: `c_${k.id}`, number: 0, creator: COMMUNITY_MAKERS[(i * 3) % COMMUNITY_MAKERS.length]! }));
+
+export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily' | 'community' = 'daily'): UnwindApi => {
   const params = mockParams();
   const today = todayUtc();
   const offset = date ? Math.min(ARCHIVE_DAYS - 1, Math.max(0, Math.round((Date.parse(today) - Date.parse(date)) / DAY_MS))) : 0;
   const knot = override ? { ...override, date: today } : knotForOffset(offset);
   const index = todaySeedIndex();
   const nextKnot = SEED_KNOTS[(index + 1) % SEED_KNOTS.length]!;
-  const scrambled = scrambleKnot(knot, knot.seed, override ? [3, 6] : undefined);
+  const scrambled = scrambleKnot(knot, knot.seed, override?.id === 'k_tutorial' ? [3, 6] : undefined);
   const startCrossings = countCrossings(scrambled, knot.edges);
   const par = Math.max(6, Math.round(knot.home.length * 0.75));
   const STORE_KEY = `${STORE_KEY_BASE}-${knot.id}`;
@@ -319,7 +325,8 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
           canMake: !guest && params.get('maker') !== '0',
         },
         community: 'UnwindKnots',
-        isToday: offset === 0,
+        isToday: offset === 0 && source === 'daily',
+        source,
         playingNow: 38,
         knot: {
           id: knot.id,
@@ -505,6 +512,29 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
     },
     openDay: async (d) => {
       const api = createMockApi(d);
+      return { api, init: await api.init() };
+    },
+    community: async (sort) => {
+      const list = communitySeeds().map((k, i) => {
+        const saved = localStorage.getItem(`${STORE_KEY_BASE}-${k.id}`);
+        const att = saved ? (JSON.parse(saved) as AttemptSummary) : null;
+        return {
+          knotId: k.id,
+          creator: k.creator,
+          solvers: Math.round(900 / (i + 1.3)) + ((i * 37) % 23),
+          upvotes: Math.round(260 / (i + 1.1)),
+          status: (att?.solved ? 'solved' : att ? 'played' : 'new') as 'solved' | 'played' | 'new',
+          postedAt: isoDay(Date.now() - ((i * 5) % 7) * DAY_MS),
+          silhouette: k.regions.map((reg) => simplify(reg.nodes.map((n) => k.home[n]!), 0.13)),
+        };
+      });
+      list.sort((a, b) => (sort === 'top' ? b.upvotes - a.upvotes : b.postedAt.localeCompare(a.postedAt)));
+      return delay({ knots: list });
+    },
+    openCommunity: async (knotId) => {
+      const k = communitySeeds().find((c) => c.id === knotId);
+      if (!k) throw new Error('unknown community knot');
+      const api = createMockApi(undefined, k, 'community');
       return { api, init: await api.init() };
     },
     submitKnot: async (req) => {

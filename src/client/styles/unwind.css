@@ -650,6 +650,26 @@ p, h1, h2 { margin: 0; }
 .cal-detail-text small { font-size: 13px; color: var(--text-muted); font-weight: 700; }
 .cal-detail .btn { min-width: 104px; white-space: nowrap; }
 
+/* ---------- Community knots ---------- */
+.community { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.community-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: min(46vh, 380px); overflow-y: auto; scrollbar-width: none; }
+.community-list::-webkit-scrollbar { display: none; }
+.community-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 10px 10px 12px;
+  border-radius: 16px;
+  background: var(--chip);
+  animation: rise 360ms var(--ease-out) both;
+}
+.community-row .silhouette { width: 40px; height: 40px; }
+.community-text { display: grid; gap: 2px; min-width: 0; }
+.community-text b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.community-text small { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.community-row .btn { min-height: 40px; min-width: 84px; padding: 0 14px; font-size: 14px; }
+
 /* ---------- Streak sky ---------- */
 .cal-note { margin-top: var(--space-3); }
 .sky { margin-top: var(--space-3); display: grid; gap: var(--space-3); }

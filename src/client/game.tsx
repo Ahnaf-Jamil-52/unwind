@@ -138,6 +138,18 @@ const App = () => {
     }
   };
 
+  const openCommunity = async (knotId: string): Promise<boolean> => {
+    if (!conn) return false;
+    try {
+      const next = await conn.api.openCommunity(knotId);
+      audio.startMusic(next.init.knot.mood, next.init.knot.bpm);
+      setConn(next);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   /** Replace the knot on screen with another day's; music follows the knot's mood and tempo. */
   const openDay = async (date: string): Promise<boolean> => {
     if (!conn) return false;
@@ -172,6 +184,7 @@ const App = () => {
           onOpenDay={openDay}
           onTutorial={() => void startTutorial()}
           onMake={openMaker}
+          onOpenCommunity={openCommunity}
         />
       ) : (
         <>

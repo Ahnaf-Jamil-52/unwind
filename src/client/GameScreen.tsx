@@ -45,14 +45,16 @@ type GameScreenProps = {
   /** First-launch tutorial round: home layout (known locally for the house) and the exit. */
   tutorial?: { home: Pt[]; onDone: () => void } | undefined;
   /** Knot maker test round: the maker untangles their own drawing once before sending it. */
-  makerTest?: { onDone: (moves: number) => void; onExit: () => void } | undefined;
+  makerTest?: { onDone: (moves: number) => void; onExit: () => void; forMod?: boolean } | undefined;
   /** Open the knot maker (approved makers only). */
   onMake?: (() => void) | undefined;
+  /** Open the moderator tools (moderators only). */
+  onModerate?: (() => void) | undefined;
   /** Start the tutorial again (from Settings). */
   onTutorial?: (() => void) | undefined;
 };
 
-export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, tutorial, onTutorial, makerTest, onMake }: GameScreenProps) => {
+export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, tutorial, onTutorial, makerTest, onMake, onModerate }: GameScreenProps) => {
   // Guided rounds (tutorial, maker test) hide the daily extras.
   const guided = !!tutorial || !!makerTest;
   const knot = init.knot;
@@ -583,13 +585,15 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
               <div className="tut-hello">
                 <Mascot mood="wink" size={96} yarn />
                 <div>
-                  <p className="meta">Knot maker</p>
+                  <p className="meta">{makerTest.forMod ? 'Moderator review' : 'Knot maker'}</p>
                   <h1 className="title" id="mk-test-title">
-                    Test your knot
+                    {makerTest.forMod ? 'Play-test' : 'Test your knot'}
                   </h1>
                 </div>
               </div>
-              <p className="body">Untangle it once yourself. That proves it can be solved before anyone else plays it.</p>
+              <p className="body">
+                {makerTest.forMod ? 'Untangle it to check it is fair, readable and fun.' : 'Untangle it once yourself. That proves it can be solved before anyone else plays it.'}
+              </p>
               <button className="btn is-primary is-wide" disabled={busy} onClick={() => void start('calm')}>
                 Start the test
               </button>
@@ -621,10 +625,12 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
                 </h2>
                 <Mascot mood="cheer" size={96} yarn />
               </div>
-              <p className="body">You untangled your own knot in {game.moves} moves. It is fair and ready to send.</p>
+              <p className="body">
+                {makerTest.forMod ? `Solved in ${game.moves} moves. Head back to approve or reject it.` : `You untangled your own knot in ${game.moves} moves. It is fair and ready to send.`}
+              </p>
               <div className="actions is-single">
                 <button className="btn is-primary is-wide" onClick={() => makerTest.onDone(game.moves)}>
-                  Back to the maker
+                  {makerTest.forMod ? 'Back to the review' : 'Back to the maker'}
                 </button>
               </div>
             </div>
@@ -730,6 +736,14 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
             audio.setMusicOn(p.music);
             game.setReducedMotion(prefersReducedMotion());
           }}
+          onModerate={
+            guided || !onModerate || !init.user.isMod
+              ? undefined
+              : () => {
+                  setSettingsOpen(false);
+                  onModerate();
+                }
+          }
           onMake={
             guided || !onMake || !init.user.canMake
               ? undefined

@@ -78,6 +78,8 @@ export type InitResponse = {
     notifications: boolean;
     /** Approved knot maker (mods approve; see plan.md 4.12): can open the knot maker. */
     canMake: boolean;
+    /** Subreddit moderator: can open the moderator tools (review queue, makers). */
+    isMod: boolean;
   };
   /** The subreddit this post lives in, without the r/ prefix. */
   community: string;
@@ -297,3 +299,25 @@ export type CommunityResponse = { knots: CommunityKnot[] };
  */
 export type RefineRequest = { answer: string; home: Pt[]; edges: Edge[] };
 export type RefineResponse = { home: Pt[]; aliases: string[]; close: string[]; source: 'model' | 'builtin' };
+
+// ---------- Moderator tools ----------
+
+/** A knot waiting for review. The server stores the draft exactly as submitted (already validated). */
+export type PendingKnot = {
+  id: string;
+  creator: string;
+  submittedAt: string;
+  draft: import('./maker').KnotDraft;
+  selfSolveMoves: number;
+};
+/** GET /api/mod/queue (mods only) */
+export type ModQueueResponse = { pending: PendingKnot[] };
+/**
+ * POST /api/mod/decide (mods only). Approve may correct the answer and word lists; the server then
+ * builds the knot (buildKnot), creates its community post as the app, and notifies the maker.
+ */
+export type ModDecisionRequest = { id: string; action: 'approve' | 'reject'; answer?: string; aliases?: string[]; close?: string[]; reason?: string };
+export type ModDecisionResponse = { ok: boolean; knotId?: string };
+/** GET /api/mod/makers and POST /api/mod/makers { username, add } (mods only) */
+export type MakersResponse = { makers: { username: string; approvedAt: string; knots: number }[] };
+export type MakerRequest = { username: string; add: boolean };

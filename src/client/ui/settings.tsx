@@ -14,9 +14,11 @@ type SettingsSheetProps = {
   onTutorial?: (() => void) | undefined;
   /** Approved makers only. */
   onMake?: (() => void) | undefined;
+  /** Moderators only. */
+  onModerate?: (() => void) | undefined;
 };
 
-export const SettingsSheet = ({ onClose, onChange, onTutorial, onMake }: SettingsSheetProps) => {
+export const SettingsSheet = ({ onClose, onChange, onTutorial, onMake, onModerate }: SettingsSheetProps) => {
   const [prefs, setLocal] = useState(getPrefs);
   const [motion, setMotion] = useState(prefersReducedMotion);
   const [sound, setSound] = useState(() => !audio.muted);
@@ -56,6 +58,11 @@ export const SettingsSheet = ({ onClose, onChange, onTutorial, onMake }: Setting
         {onMake && (
           <button className="btn is-primary is-wide settings-make" onClick={onMake}>
             Make a knot
+          </button>
+        )}
+        {onModerate && (
+          <button className="btn is-secondary is-wide settings-make" onClick={onModerate}>
+            Moderator tools
           </button>
         )}
         {onTutorial && (

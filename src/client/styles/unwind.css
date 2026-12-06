@@ -505,6 +505,39 @@ p, h1, h2 { margin: 0; }
 .maker-words { width: 100%; display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius); background: var(--surface); box-shadow: 0 10px 30px var(--shadow); animation: rise 420ms var(--ease-out) both; }
 .maker-words small { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 800; color: var(--text-muted); }
 .chips.is-static span { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 999px; background: var(--chip); color: var(--text); font: 800 13px var(--font-body); }
+/* Moderator tools (reuses the maker shell) */
+.mod-tabs { width: min(480px, 100%); }
+.mod-panel { align-items: stretch; padding: var(--space-4); border-radius: var(--radius); background: var(--surface); box-shadow: 0 10px 40px var(--shadow); }
+.mod-note { width: min(480px, 100%); margin: 0; padding: 10px 14px; border-radius: 14px; background: var(--surface); color: var(--text); font-weight: 800; font-size: 14px; box-shadow: 0 6px 18px var(--shadow); animation: rise 320ms var(--ease-out) both; }
+.mod-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mod-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 8px 12px 8px 8px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--chip);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.mod-row-text { display: grid; gap: 2px; min-width: 0; }
+.mod-row-text b { font-family: var(--font-display); font-weight: 600; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mod-row-text small { font-size: 12px; font-weight: 700; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mod-row-go { font-weight: 800; font-size: 14px; color: var(--accent-card); }
+.mod-thumb { flex: none; filter: drop-shadow(0 4px 8px rgba(27, 34, 56, 0.12)); }
+.mod-review { gap: var(--space-3); }
+.mod-review > .mod-thumb { align-self: center; }
+.mod-review .maker-summary { text-align: center; color: var(--text-muted); font-size: 13px; }
+.mod-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-4) 0; text-align: center; }
+.mod-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-2); margin-bottom: var(--space-3); }
+.mod-add .btn { min-height: 46px; padding: 0 20px; }
+.mod-maker { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 8px 8px 8px 10px; border-radius: 16px; background: var(--chip); }
+.mod-maker .btn.is-text { min-height: 40px; padding: 0 10px; }
 .maker-issue { margin: 0; font-size: 13px; font-weight: 700; color: var(--text-muted); }
 .maker-summary { margin: 0; font-weight: 800; color: var(--on-bg); }
 .maker-body .actions { width: 100%; }
@@ -1267,3 +1300,4 @@ p, h1, h2 { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
+.mod-row .mod-row-text b { text-transform: capitalize; }

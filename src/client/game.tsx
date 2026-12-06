@@ -14,6 +14,7 @@ import { createMockApi } from './net/mock';
 import { applyPrefClasses, getPrefs } from './prefs';
 import { BRAND_KNOT_PALETTE, TUTORIAL_HOUSE, type SeedKnot } from './content/knots';
 import { KnotMaker } from './ui/KnotMaker';
+import { ModTools } from './ui/ModTools';
 import type { BuiltKnot, KnotDraft } from '../shared/maker';
 
 const TUTORIAL_KEY = 'unwind-tutorial-done';
@@ -55,6 +56,9 @@ const App = () => {
   const [makerOpen, setMakerOpen] = useState(false);
   const [makerTest, setMakerTest] = useState<{ api: UnwindApi; init: InitResponse } | null>(null);
   const [makerSolved, setMakerSolved] = useState<number | null>(null);
+  const [modOpen, setModOpen] = useState(false);
+  /** Who started the current test round, so the result goes back to the right place. */
+  const [testFrom, setTestFrom] = useState<'maker' | 'mod'>('maker');
   const [failed, setFailed] = useState(false);
   const [intro, setIntro] = useState(true);
   useEffect(() => {
@@ -97,7 +101,8 @@ const App = () => {
     setMakerOpen(true);
   };
   /** Play the maker's drawing locally, exactly like a real knot. */
-  const testKnot = async (b: BuiltKnot) => {
+  const testKnot = async (b: BuiltKnot, from: 'maker' | 'mod' = 'maker') => {
+    setTestFrom(from);
     const seed: SeedKnot = {
       id: `k_draft_${Date.now()}`,
       number: 0,
@@ -125,7 +130,7 @@ const App = () => {
     setMakerTest({ api, init });
   };
   const leaveMakerTest = (moves: number | null) => {
-    if (moves !== null) setMakerSolved(moves);
+    if (moves !== null && testFrom === 'maker') setMakerSolved(moves);
     setMakerTest(null);
     if (conn) audio.startMusic(conn.init.knot.mood, conn.init.knot.bpm);
   };
@@ -171,7 +176,7 @@ const App = () => {
           init={makerTest.init}
           challenge={null}
           onOpenDay={openDay}
-          makerTest={{ onDone: (m) => leaveMakerTest(m), onExit: () => leaveMakerTest(null) }}
+          makerTest={{ onDone: (m) => leaveMakerTest(m), onExit: () => leaveMakerTest(null), forMod: testFrom === 'mod' }}
         />
       ) : conn && tut ? (
         <GameScreen key="tutorial" api={tut.api} init={tut.init} challenge={null} onOpenDay={openDay} tutorial={{ home: TUTORIAL_HOUSE.home, onDone: finishTutorial }} />
@@ -184,6 +189,7 @@ const App = () => {
           onOpenDay={openDay}
           onTutorial={() => void startTutorial()}
           onMake={openMaker}
+          onModerate={() => setModOpen(true)}
           onOpenCommunity={openCommunity}
         />
       ) : (
@@ -211,6 +217,9 @@ const App = () => {
             }
           }}
         />
+      )}
+      {modOpen && conn && (
+        <ModTools api={conn.api} hidden={!!makerTest} onClose={() => setModOpen(false)} onTest={(b) => void testKnot(b, 'mod')} />
       )}
       {intro && <IntroScene ready={!!conn} onBegin={begin} reducedMotion={prefersReducedMotion()} />}
     </>

@@ -3,6 +3,7 @@
 // server-side progress, scoring formulas in section 4.6).
 
 import type {
+  PendingKnot,
   WallEntry,
   WallResponse,
   ArchiveDay,
@@ -215,6 +216,35 @@ const attemptFor = (knotId: string, offset: number): AttemptSummary | null => {
 };
 
 /** `override` plays a fixed knot (the first-launch tutorial) with a gentle tangle. */
+// ---------- Moderator preview ----------
+const MOD_DECIDED = 'unwind-mock-mod-decided';
+const MAKERS_KEY = 'unwind-mock-makers';
+const makersList = () => {
+  const names = JSON.parse(localStorage.getItem(MAKERS_KEY) ?? 'null') as string[] | null;
+  return (names ?? ['loose_thread', 'skein_queen', 'tangle_tamer', 'you']).map((username, i) => ({
+    username,
+    approvedAt: isoDay(Date.now() - (i + 2) * DAY_MS),
+    knots: (username.length * 3) % 5,
+  }));
+};
+/** Two believable submissions so the queue is never empty in the preview. */
+const samplePending = (): PendingKnot[] =>
+  [SEED_KNOTS[6]!, SEED_KNOTS[9]!].map((k, i) => ({
+    id: `sample_${k.id}`,
+    creator: i === 0 ? 'tangle_tamer' : 'hem_and_haw',
+    submittedAt: new Date(Date.now() - (i + 1) * 3.6e6).toISOString(),
+    draft: {
+      home: k.home,
+      edges: k.edges.filter((_, j) => k.edgeKinds[j] === 'outline'),
+      answer: k.answer,
+      aliases: k.aliases.filter((a) => a !== k.answer).slice(0, 5),
+      close: k.close.slice(0, 4),
+      mood: k.mood,
+      motion: k.motion,
+    },
+    selfSolveMoves: 11 + i * 4,
+  }));
+
 // ---------- Community preview ----------
 const COMMUNITY_MAKERS = ['loose_thread', 'skein_queen', 'tangle_tamer', 'hem_and_haw', 'linen_and_ink', 'velvet_fox', 'spool_and_spark'];
 /** Preview community knots reuse the seed drawings under community makers' names. */
@@ -324,6 +354,8 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
           notifications: localStorage.getItem('unwind-mock-notify') === '1',
           // Preview: everyone is an approved maker unless ?maker=0.
           canMake: !guest && params.get('maker') !== '0',
+          // Preview: you are a moderator unless ?mod=0.
+          isMod: !guest && params.get('mod') !== '0',
         },
         community: 'UnwindKnots',
         isToday: offset === 0 && source === 'daily',
@@ -544,9 +576,30 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
       const words = suggestWords(req.answer);
       return delay({ home, aliases: words.aliases, close: words.close, source: 'builtin' as const }, 900);
     },
+    modQueue: async () => {
+      const decided = new Set<string>(JSON.parse(localStorage.getItem(MOD_DECIDED) ?? '[]') as string[]);
+      const mine = (JSON.parse(localStorage.getItem('unwind-mock-submitted') ?? '[]') as PendingKnot[]).filter((p) => p.id && p.draft);
+      const pending = [...mine, ...samplePending()].filter((p) => !decided.has(p.id));
+      return delay({ pending });
+    },
+    modDecide: async (req) => {
+      const decided = new Set<string>(JSON.parse(localStorage.getItem(MOD_DECIDED) ?? '[]') as string[]);
+      decided.add(req.id);
+      localStorage.setItem(MOD_DECIDED, JSON.stringify([...decided]));
+      return delay({ ok: true, ...(req.action === 'approve' ? { knotId: `c_${req.id}` } : {}) });
+    },
+    makers: async () => delay({ makers: makersList() }),
+    setMaker: async (req) => {
+      const names = new Set(makersList().map((m) => m.username));
+      const u = req.username.replace(/^u\//, '').trim();
+      if (req.add && u) names.add(u);
+      else names.delete(u);
+      localStorage.setItem(MAKERS_KEY, JSON.stringify([...names]));
+      return delay({ makers: makersList() });
+    },
     submitKnot: async (req) => {
       const list = JSON.parse(localStorage.getItem('unwind-mock-submitted') ?? '[]') as unknown[];
-      list.push({ ...req, at: Date.now() });
+      list.push({ id: `draft_${Date.now()}`, creator: 'you', submittedAt: new Date().toISOString(), draft: req.draft, selfSolveMoves: req.selfSolveMoves });
       localStorage.setItem('unwind-mock-submitted', JSON.stringify(list));
       return delay({ id: `draft_${Date.now()}`, status: 'pending', queuePosition: list.length + 2 });
     },

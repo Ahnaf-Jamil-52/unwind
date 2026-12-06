@@ -165,7 +165,6 @@ export const applyTheme = (theme: Theme, mood: Mood, palette?: KnotPalette): voi
   };
   const root = document.documentElement;
   Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
-  const contrast = getPrefs().highContrast;
   const sc = sceneFor(mood, theme.name, palette);
   const extra: Record<string, string> = {
     '--bg-top': sc.bgTop,
@@ -204,17 +203,6 @@ export const applyTheme = (theme: Theme, mood: Mood, palette?: KnotPalette): voi
     '--halo': linen ? 'rgba(255, 244, 228, 0.5)' : 'rgba(31, 138, 138, 0.35)',
   };
   Object.entries(extra).forEach(([k, v]) => root.style.setProperty(k, v));
-  // High contrast: solid text, stronger chips and edges (WCAG AAA for body text on the cards).
-  if (contrast) {
-    const hc: Record<string, string> = {
-      '--text-muted': linen ? 'rgba(27, 34, 56, 0.92)' : BRAND.cream,
-      '--on-bg-muted': '#FFFFFF',
-      '--on-bg-chip': 'rgba(10, 14, 28, 0.42)',
-      '--chip': linen ? 'rgba(27, 34, 56, 0.14)' : 'rgba(255, 244, 228, 0.18)',
-      '--field': linen ? 'rgba(27, 34, 56, 0.1)' : 'rgba(255, 244, 228, 0.12)',
-    };
-    Object.entries(hc).forEach(([k, v]) => root.style.setProperty(k, v));
-  }
   root.style.colorScheme = linen ? 'light' : 'dark';
 };
 

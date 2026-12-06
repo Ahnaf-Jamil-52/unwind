@@ -1,14 +1,13 @@
-// Player settings kept on this device: music, motion and contrast.
+// Player settings kept on this device: music and motion.
 
 export type Prefs = {
   /** null follows the device setting (prefers-reduced-motion). */
   reduceMotion: boolean | null;
-  highContrast: boolean;
   music: boolean;
 };
 
 const KEY = 'unwind-prefs';
-const DEFAULTS: Prefs = { reduceMotion: null, highContrast: false, music: true };
+const DEFAULTS: Prefs = { reduceMotion: null, music: true };
 
 export const getPrefs = (): Prefs => {
   try {
@@ -22,7 +21,6 @@ export const getPrefs = (): Prefs => {
 export const applyPrefClasses = (p: Prefs = getPrefs()): void => {
   const root = document.documentElement;
   root.classList.toggle('reduce-motion', p.reduceMotion === true);
-  root.classList.toggle('high-contrast', p.highContrast);
 };
 
 export const setPrefs = (patch: Partial<Prefs>): Prefs => {

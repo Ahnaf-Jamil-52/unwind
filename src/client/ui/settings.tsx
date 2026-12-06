@@ -1,4 +1,4 @@
-// Settings: three switches and a way back into the tutorial. Saved on this device.
+// Settings: two switches and a way back into the tutorial. Saved on this device.
 
 import { useState } from 'react';
 import { getPrefs, setPrefs, type Prefs } from '../prefs';
@@ -39,7 +39,6 @@ export const SettingsSheet = ({ onClose, onChange, onTutorial }: SettingsSheetPr
               update({ reduceMotion: v });
             }}
           />
-          <Toggle on={prefs.highContrast} label="High contrast" onChange={(v) => update({ highContrast: v })} />
         </div>
         {onTutorial && (
           <button className="btn is-secondary is-wide" onClick={onTutorial}>

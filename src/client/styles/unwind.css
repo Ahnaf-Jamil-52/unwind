@@ -288,7 +288,7 @@ p, h1, h2 { margin: 0; }
 .sheet-meta { display: flex; justify-content: space-between; align-items: center; margin-top: var(--space-4); font-size: 13px; font-weight: 700; color: var(--text-muted); }
 .sheet-close { position: absolute; top: var(--space-4); right: var(--space-4); background: var(--chip); color: var(--text); }
 
-/* ---------- Settings, reduced motion, high contrast ---------- */
+/* ---------- Settings and reduced motion ---------- */
 .settings-list { display: grid; margin: var(--space-3) 0 var(--space-4); }
 .settings-list .toggle { min-height: 54px; font-size: 16px; color: var(--text); border-bottom: 1px solid var(--chip); }
 .settings-list .toggle:last-child { border-bottom: 0; }
@@ -302,15 +302,6 @@ p, h1, h2 { margin: 0; }
   scroll-behavior: auto !important;
 }
 .reduce-motion .ghost-touch { animation: none !important; transform: translate(var(--x0), var(--y0)); opacity: 1; }
-.high-contrast .surface { box-shadow: 0 0 0 2px var(--text), 0 18px 40px var(--shadow); }
-.high-contrast .btn.is-secondary,
-.high-contrast .seg { box-shadow: inset 0 0 0 2px var(--text); }
-.high-contrast .icon-btn { box-shadow: inset 0 0 0 2px var(--on-bg); }
-.high-contrast .coach,
-.high-contrast .hint,
-.high-contrast .knot-no,
-.high-contrast .pill { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
-.high-contrast .toggle-track { box-shadow: inset 0 0 0 2px var(--text); }
 
 /* ---------- Purl, the mascot (animated in CSS; SVG transform origins are in her 120 unit box) ---------- */
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
@@ -477,9 +468,11 @@ p, h1, h2 { margin: 0; }
 .cal-grid.is-loading { opacity: 0.4; }
 .cal-weekday { text-align: center; font-size: 12px; font-weight: 800; color: var(--text-muted); padding-bottom: 2px; }
 .cal-day {
+  /* Fixed square so the day is always a circle, however wide the column. */
+  width: min(100%, 44px);
+  height: auto;
   aspect-ratio: 1;
-  max-height: 46px;
-  width: 100%;
+  justify-self: center;
   margin: 0 auto;
   display: grid;
   place-items: center;

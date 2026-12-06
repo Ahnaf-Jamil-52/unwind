@@ -234,8 +234,7 @@ export class BoardRenderer {
     const t = this.theme;
     const time = now / 1000;
     const calm = game.reducedMotion;
-    const hc = game.highContrast;
-    const w = Math.max(2.4 * this.dpr, S * 0.0105) * (hc ? 1.3 : 1);
+    const w = Math.max(2.4 * this.dpr, S * 0.0105);
     const revealT = game.revealT(now);
     const sc = this.scene;
 
@@ -442,7 +441,7 @@ export class BoardRenderer {
       }
       if (p.mix > 0) {
         g.globalAlpha = p.mix * baseAlpha;
-        g.strokeStyle = hc ? '#1B2238' : sc.dull;
+        g.strokeStyle = sc.dull;
         stroke(p);
       }
       g.globalAlpha = 1;
@@ -454,7 +453,7 @@ export class BoardRenderer {
       g.lineWidth = w * 0.4;
       g.setLineDash([w * 0.7, w * 1.1]);
       g.lineDashOffset = p.crossed ? -time * w * 4 : 0;
-      g.strokeStyle = p.mix > 0.5 ? (hc ? 'rgba(255, 255, 255, 0.6)' : sc.dullFibre) : shade(sc.floss[p.idx % sc.floss.length]!, 0.5);
+      g.strokeStyle = p.mix > 0.5 ? sc.dullFibre : shade(sc.floss[p.idx % sc.floss.length]!, 0.5);
       g.globalAlpha = 0.85;
       stroke(p, -this.dpr * 0.35, -this.dpr * 0.45);
       g.lineWidth = w * 0.22;

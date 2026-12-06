@@ -629,7 +629,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 - [x] Song generator (seeded melody per mood) and beat grid
 - [x] Pad that fills with chord tones as progress rises, reverb, master limiter
 - [ ] Full sound effects list (section 6.5)
-- [x] Reduced-motion and high-contrast variants: Settings sheet (Music, Reduce motion, High contrast, Replay how to play), saved on the device
+- [x] Reduced-motion variant: Settings sheet (Music, Reduce motion, Replay how to play), saved on the device. High contrast dropped (Shawki, 2026-12-06)
 
 **M2 Ashfaq**
 - [ ] Polish review: list every rough edge (spacing, timing, sound balance) with screenshots

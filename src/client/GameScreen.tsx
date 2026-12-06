@@ -11,7 +11,6 @@ import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
 import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SettingsIcon, SoundIcon, ThreadIcon } from './ui/icons';
 import { SettingsSheet } from './ui/settings';
-import { getPrefs } from './prefs';
 import { CalendarSheet } from './ui/calendar';
 import { CoachLine, GhostTouch, TutorialDone, TutorialStart } from './ui/Coach';
 import { countCrossings, type Pt } from '../shared/geometry';
@@ -71,7 +70,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
   const [boardOpen, setBoardOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [prefsVersion, setPrefsVersion] = useState(0);
   const [opening, setOpening] = useState(false);
   const [songOver, setSongOver] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -91,13 +89,11 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
     modeRef.current = mode;
   }, [phase, mode]);
 
-  // prefsVersion re-applies the theme when High contrast changes.
-  useEffect(() => applyTheme(theme, knot.mood, knot.palette), [theme, knot.mood, knot.palette, prefsVersion]);
+  useEffect(() => applyTheme(theme, knot.mood, knot.palette), [theme, knot.mood, knot.palette]);
   // Live presence: how many people have this knot open right now.
   useEffect(() => api.watchPresence(knot.id, setPlayingNow), [api, knot.id]);
   useEffect(() => {
     game.setReducedMotion(prefersReducedMotion());
-    game.setHighContrast(getPrefs().highContrast);
   }, [game]);
 
   // Local preview only: expose the game for scripted playtests.
@@ -262,7 +258,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
     try {
       const fresh = phase === 'intro' && m === mode && game.phase === 'intro' ? game : new KnotGame(knot);
       fresh.setReducedMotion(prefersReducedMotion());
-      fresh.setHighContrast(getPrefs().highContrast);
       const res = await api.start({ knotId: knot.id, mode: m });
       if (challenge && init.user.username && challenge.from !== init.user.username) void api.acceptChallenge({ from: challenge.from }).catch(() => undefined);
       tokenRef.current = res.startToken;
@@ -657,8 +652,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
             audio.tap();
             audio.setMusicOn(p.music);
             game.setReducedMotion(prefersReducedMotion());
-            game.setHighContrast(p.highContrast);
-            setPrefsVersion((v) => v + 1);
           }}
           onTutorial={
             tutorial || !onTutorial

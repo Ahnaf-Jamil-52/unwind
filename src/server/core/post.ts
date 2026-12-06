@@ -8,7 +8,10 @@ import { addDays, todayUtc } from './util';
 /** Upload the spoiler-free tangle picture; the post still works without it. */
 const shareImage = async (knot: StoredKnot): Promise<string | undefined> => {
   try {
-    const asset = await media.upload({ url: tangleDataUrl(knot.scrambled, knot.edges), type: 'image' });
+    const asset = await media.upload({
+      url: tangleDataUrl(knot.scrambled, knot.edges),
+      type: 'image',
+    });
     return asset.mediaUrl;
   } catch (err) {
     console.error('share image upload failed', err);
@@ -31,7 +34,9 @@ const submit = async (knot: StoredKnot, title: string, fallback: string) => {
 };
 
 /** Today's post, created once per day: pinned, and yesterday's post unpinned. */
-export const ensureDailyPost = async (date: string = todayUtc()): Promise<{ postId: string; created: boolean }> => {
+export const ensureDailyPost = async (
+  date: string = todayUtc()
+): Promise<{ postId: string; created: boolean }> => {
   const existing = await redis.get(K.dailyPost(date));
   if (existing) return { postId: existing, created: false };
   // Same atomic lock idea as ensureDay: only one caller creates the post.
@@ -45,11 +50,18 @@ export const ensureDailyPost = async (date: string = todayUtc()): Promise<{ post
   await redis.expire(lock, 60);
   try {
     const knot = await ensureDay(date);
-    const post = await submit(knot, `Knot No. ${knot.number}: untangle the threads, name the picture`, `Unwind, Knot No. ${knot.number}. Open this post in the Reddit app or on reddit.com to play.`);
+    const post = await submit(
+      knot,
+      `Knot No. ${knot.number}: untangle the threads, name the picture`,
+      `Unwind, Knot No. ${knot.number}. Open this post in the Reddit app or on reddit.com to play.`
+    );
     await redis.set(K.dailyPost(date), post.id);
     try {
       const yesterday = await redis.get(K.dailyPost(addDays(date, -1)));
-      if (yesterday) await (await reddit.getPostById(yesterday as `t3_${string}`)).unsticky();
+      if (yesterday)
+        await (
+          await reddit.getPostById(yesterday as `t3_${string}`)
+        ).unsticky();
       await post.sticky(1);
     } catch (err) {
       console.error('pinning the daily post failed', err);
@@ -61,4 +73,8 @@ export const ensureDailyPost = async (date: string = todayUtc()): Promise<{ post
 };
 
 export const createCommunityPost = async (knot: StoredKnot) =>
-  submit(knot, `Community knot by u/${knot.creator}: can you name it?`, `A community knot drawn by u/${knot.creator}. Open this post on Reddit to play.`);
+  submit(
+    knot,
+    `Community knot by u/${knot.creator}: can you name it?`,
+    `A community knot drawn by u/${knot.creator}. Open this post on Reddit to play.`
+  );

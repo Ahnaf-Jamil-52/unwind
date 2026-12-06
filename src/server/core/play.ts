@@ -1,7 +1,13 @@
 // One round of play: sessions (start tokens), sewing pins home, progress, scoring and crowd stats.
 
 import { redis } from '@devvit/web/server';
-import type { AttemptSummary, GolfLabel, ScoreBreakdown, WallEntry, WallResponse } from '../../shared/api';
+import type {
+  AttemptSummary,
+  GolfLabel,
+  ScoreBreakdown,
+  WallEntry,
+  WallResponse,
+} from '../../shared/api';
 import { LOCK, type Pt } from '../../shared/geometry';
 import type { StoredKnot } from './knots';
 import { clamp, parseJson, randomId, round2 } from './util';
@@ -42,7 +48,11 @@ export const HEARTS = 3;
 const HEAT_SIZE = 24;
 const HEAT_FRAMES = 6;
 
-export const newSession = async (knotId: string, user: string | null, mode: Session['mode']): Promise<Session> => {
+export const newSession = async (
+  knotId: string,
+  user: string | null,
+  mode: Session['mode']
+): Promise<Session> => {
   const s: Session = {
     token: randomId(24),
     knotId,
@@ -62,37 +72,75 @@ export const newSession = async (knotId: string, user: string | null, mode: Sess
 };
 
 export const loadSession = async (token: unknown): Promise<Session | null> =>
-  typeof token === 'string' && /^[a-z0-9]{24}$/.test(token) ? parseJson<Session>(await redis.get(P.session(token))) : null;
+  typeof token === 'string' && /^[a-z0-9]{24}$/.test(token)
+    ? parseJson<Session>(await redis.get(P.session(token)))
+    : null;
 
 export const saveSession = async (s: Session) => {
-  await redis.set(P.session(s.token), JSON.stringify(s), { expiration: new Date(Date.now() + SESSION_TTL_MS) });
+  await redis.set(P.session(s.token), JSON.stringify(s), {
+    expiration: new Date(Date.now() + SESSION_TTL_MS),
+  });
 };
 
 // ---------- Attempts (one ranked attempt per user per knot) ----------
 
-export type AttemptRecord = { token: string; mode: 'ranked' | 'calm'; solved: boolean; score: ScoreBreakdown | null };
+export type AttemptRecord = {
+  token: string;
+  mode: 'ranked' | 'calm';
+  solved: boolean;
+  score: ScoreBreakdown | null;
+};
 
-export const getAttempt = async (knotId: string, user: string): Promise<AttemptRecord | null> => {
+export const getAttempt = async (
+  knotId: string,
+  user: string
+): Promise<AttemptRecord | null> => {
   const h = await redis.hGetAll(P.attempt(knotId, user));
   if (!h.mode) return null;
-  return { token: h.token ?? '', mode: h.mode === 'ranked' ? 'ranked' : 'calm', solved: h.solved === '1', score: parseJson<ScoreBreakdown>(h.score) };
+  return {
+    token: h.token ?? '',
+    mode: h.mode === 'ranked' ? 'ranked' : 'calm',
+    solved: h.solved === '1',
+    score: parseJson<ScoreBreakdown>(h.score),
+  };
 };
 
-export const setAttempt = async (knotId: string, user: string, a: AttemptRecord) => {
-  await redis.hSet(P.attempt(knotId, user), { token: a.token, mode: a.mode, solved: a.solved ? '1' : '0', score: a.score ? JSON.stringify(a.score) : '' });
+export const setAttempt = async (
+  knotId: string,
+  user: string,
+  a: AttemptRecord
+) => {
+  await redis.hSet(P.attempt(knotId, user), {
+    token: a.token,
+    mode: a.mode,
+    solved: a.solved ? '1' : '0',
+    score: a.score ? JSON.stringify(a.score) : '',
+  });
 };
 
-export const summary = (a: AttemptRecord | null): AttemptSummary | null => (a ? { mode: a.mode, solved: a.solved, score: a.score } : null);
+export const summary = (a: AttemptRecord | null): AttemptSummary | null =>
+  a ? { mode: a.mode, solved: a.solved, score: a.score } : null;
 
 // ---------- Sewing and progress (plan.md 4.5c) ----------
 
 const validLayout = (knot: StoredKnot, layout: unknown): layout is Pt[] =>
   Array.isArray(layout) &&
   layout.length === knot.home.length &&
-  layout.every((p) => p && typeof p === 'object' && Number.isFinite((p as Pt).x) && Number.isFinite((p as Pt).y));
+  layout.every(
+    (p) =>
+      p &&
+      typeof p === 'object' &&
+      Number.isFinite((p as Pt).x) &&
+      Number.isFinite((p as Pt).y)
+  );
 
 export const readLayout = (knot: StoredKnot, layout: unknown): Pt[] | null =>
-  validLayout(knot, layout) ? layout.map((p) => ({ x: clamp(p.x, -0.2, 1.2), y: clamp(p.y, -0.2, 1.2) })) : null;
+  validLayout(knot, layout)
+    ? layout.map((p) => ({
+        x: clamp(p.x, -0.2, 1.2),
+        y: clamp(p.y, -0.2, 1.2),
+      }))
+    : null;
 
 const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < LOCK;
 
@@ -105,7 +153,11 @@ export const sewnPins = (knot: StoredKnot, layout: Pt[]): Set<number> => {
   layout.forEach((p, i) => {
     if (near(p, knot.home[i]!)) sewn.add(i);
   });
-  const nbrs = knot.home.map((_, id) => knot.edges.filter(([a, b]) => a === id || b === id).map(([a, b]) => (a === id ? b : a)));
+  const nbrs = knot.home.map((_, id) =>
+    knot.edges
+      .filter(([a, b]) => a === id || b === id)
+      .map(([a, b]) => (a === id ? b : a))
+  );
   let grew = true;
   while (grew) {
     grew = false;
@@ -119,10 +171,15 @@ export const sewnPins = (knot: StoredKnot, layout: Pt[]): Set<number> => {
   return sewn;
 };
 
-const movable = (knot: StoredKnot) => knot.home.map((_, i) => i).filter((i) => !knot.anchors.includes(i));
+const movable = (knot: StoredKnot) =>
+  knot.home.map((_, i) => i).filter((i) => !knot.anchors.includes(i));
 
 /** Progress for scoring: share of movable pins sewn, or half the share peeked, whichever is larger. */
-export const progressOf = (knot: StoredKnot, s: Session, layout: Pt[]): number => {
+export const progressOf = (
+  knot: StoredKnot,
+  s: Session,
+  layout: Pt[]
+): number => {
   const ids = movable(knot);
   if (ids.length === 0) return 1;
   const sewn = sewnPins(knot, layout);
@@ -132,11 +189,13 @@ export const progressOf = (knot: StoredKnot, s: Session, layout: Pt[]): number =
 };
 
 /** Solved means every pin is within LOCK of home (sewn pins sit exactly on it). */
-export const isSolved = (knot: StoredKnot, layout: Pt[]) => layout.every((p, i) => near(p, knot.home[i]!));
+export const isSolved = (knot: StoredKnot, layout: Pt[]) =>
+  layout.every((p, i) => near(p, knot.home[i]!));
 
 // ---------- Scoring (plan.md 4.6) ----------
 
-export const guessPoints = (p: number) => Math.round(600 * Math.pow(1 - clamp(p, 0, 1), 1.2));
+export const guessPoints = (p: number) =>
+  Math.round(600 * Math.pow(1 - clamp(p, 0, 1), 1.2));
 
 const golfOf = (moves: number, par: number): GolfLabel => {
   const d = moves - par;
@@ -147,12 +206,19 @@ const golfOf = (moves: number, par: number): GolfLabel => {
   return 'double bogey';
 };
 
-export const scoreRound = (knot: StoredKnot, s: Session, moves: number, inTime: boolean, beatOffsetMs: number | null): ScoreBreakdown => {
+export const scoreRound = (
+  knot: StoredKnot,
+  s: Session,
+  moves: number,
+  inTime: boolean,
+  beatOffsetMs: number | null
+): ScoreBreakdown => {
   const guess = s.calledAtP === null ? 0 : guessPoints(s.calledAtP);
   const untangle = inTime ? 250 : 0;
   const diff = knot.par - moves;
   const par = clamp(50 + (diff > 0 ? diff * 15 : diff * 10), 0, 100);
-  const onBeat = inTime && beatOffsetMs !== null && Math.abs(beatOffsetMs) <= 120 ? 50 : 0;
+  const onBeat =
+    inTime && beatOffsetMs !== null && Math.abs(beatOffsetMs) <= 120 ? 50 : 0;
   return {
     guess,
     untangle,
@@ -169,8 +235,13 @@ export const scoreRound = (knot: StoredKnot, s: Session, moves: number, inTime: 
 
 /** Leaderboard sort key: score first, then earlier call, then fewer moves (plan.md 4.6 ties). */
 export const lbKey = (score: ScoreBreakdown) => {
-  const called = score.calledAtP === null ? 100 : Math.round(score.calledAtP * 100);
-  return score.total * 100_000 + (100 - called) * 1_000 + Math.max(0, 999 - score.moves);
+  const called =
+    score.calledAtP === null ? 100 : Math.round(score.calledAtP * 100);
+  return (
+    score.total * 100_000 +
+    (100 - called) * 1_000 +
+    Math.max(0, 999 - score.moves)
+  );
 };
 export const totalFromKey = (key: number) => Math.floor(key / 100_000);
 
@@ -183,11 +254,15 @@ export const recordCall = async (knotId: string, p: number) => {
   await redis.hIncrBy(P.stats(knotId), 'callSum', Math.round(p * 1000));
 };
 
-export const recordSolver = async (knotId: string) => redis.hIncrBy(P.stats(knotId), 'solvers', 1);
+export const recordSolver = async (knotId: string) =>
+  redis.hIncrBy(P.stats(knotId), 'solvers', 1);
 
-export const solverCount = async (knotId: string) => Number((await redis.hGet(P.stats(knotId), 'solvers')) ?? 0);
+export const solverCount = async (knotId: string) =>
+  Number((await redis.hGet(P.stats(knotId), 'solvers')) ?? 0);
 
-export const crowdGuess = async (knotId: string): Promise<{ hist: number[]; avg: number | null }> => {
+export const crowdGuess = async (
+  knotId: string
+): Promise<{ hist: number[]; avg: number | null }> => {
   const h = await redis.hGetAll(P.stats(knotId));
   const bins = Array.from({ length: 10 }, (_, i) => Number(h[`b${i}`] ?? 0));
   const calls = bins.reduce((a, b) => a + b, 0);
@@ -198,16 +273,24 @@ export const crowdGuess = async (knotId: string): Promise<{ hist: number[]; avg:
 };
 
 /** Add where pins were dragged to the knot's heat grid (aggregated, never individual). */
-export const recordHeat = async (knot: StoredKnot, s: Session, layout: Pt[]) => {
+export const recordHeat = async (
+  knot: StoredKnot,
+  s: Session,
+  layout: Pt[]
+) => {
   const prev = s.lastLayout;
   if (!prev) return;
   const elapsed = (Date.now() - s.startedAt) / 1000;
-  const frame = Math.min(HEAT_FRAMES - 1, Math.floor((elapsed / Math.max(30, knot.songSeconds)) * HEAT_FRAMES));
+  const frame = Math.min(
+    HEAT_FRAMES - 1,
+    Math.floor((elapsed / Math.max(30, knot.songSeconds)) * HEAT_FRAMES)
+  );
   let added = 0;
   for (let i = 0; i < layout.length && added < 6; i++) {
     const a = layout[i]!;
     const b = prev[i]!;
-    if (knot.anchors.includes(i) || Math.hypot(a.x - b.x, a.y - b.y) < 0.01) continue;
+    if (knot.anchors.includes(i) || Math.hypot(a.x - b.x, a.y - b.y) < 0.01)
+      continue;
     const gx = clamp(Math.floor(a.x * HEAT_SIZE), 0, HEAT_SIZE - 1);
     const gy = clamp(Math.floor(a.y * HEAT_SIZE), 0, HEAT_SIZE - 1);
     await redis.hIncrBy(P.heat(knot.id), `${frame}:${gy * HEAT_SIZE + gx}`, 1);
@@ -215,14 +298,25 @@ export const recordHeat = async (knot: StoredKnot, s: Session, layout: Pt[]) => 
   }
 };
 
-export const crowdHeat = async (knotId: string): Promise<{ size: number; frames: number[][] } | null> => {
+export const crowdHeat = async (
+  knotId: string
+): Promise<{ size: number; frames: number[][] } | null> => {
   const h = await redis.hGetAll(P.heat(knotId));
   const keys = Object.keys(h);
   if (keys.length === 0) return null;
-  const raw = Array.from({ length: HEAT_FRAMES }, () => new Array<number>(HEAT_SIZE * HEAT_SIZE).fill(0));
+  const raw = Array.from({ length: HEAT_FRAMES }, () =>
+    new Array<number>(HEAT_SIZE * HEAT_SIZE).fill(0)
+  );
   keys.forEach((k) => {
     const [f, c] = k.split(':').map(Number);
-    if (f === undefined || c === undefined || !raw[f] || c < 0 || c >= HEAT_SIZE * HEAT_SIZE) return;
+    if (
+      f === undefined ||
+      c === undefined ||
+      !raw[f] ||
+      c < 0 ||
+      c >= HEAT_SIZE * HEAT_SIZE
+    )
+      return;
     raw[f]![c] = Number(h[k] ?? 0);
   });
   // Soften each cell into its neighbours so a few players still read as a glow, then scale to 0..1.
@@ -248,19 +342,41 @@ export const crowdHeat = async (knotId: string): Promise<{ size: number; frames:
 
 // ---------- Wrong-guess wall ----------
 
-export const topWrongGuess = async (knotId: string): Promise<{ guess: string; count: number } | null> => {
-  const top = await redis.zRange(P.wrong(knotId), 0, 0, { by: 'rank', reverse: true });
-  return top[0] ? { guess: top[0].member, count: Math.round(top[0].score) } : null;
+export const topWrongGuess = async (
+  knotId: string
+): Promise<{ guess: string; count: number } | null> => {
+  const top = await redis.zRange(P.wrong(knotId), 0, 0, {
+    by: 'rank',
+    reverse: true,
+  });
+  return top[0]
+    ? { guess: top[0].member, count: Math.round(top[0].score) }
+    : null;
 };
 
-export const wallFor = async (knotId: string, user: string | null): Promise<WallResponse> => {
-  const rows = await redis.zRange(P.wrong(knotId), 0, 29, { by: 'rank', reverse: true });
-  const mine = user ? new Set(await redis.hKeys(P.wrongMine(knotId, user))) : new Set<string>();
-  const votedFor = user ? ((await redis.get(P.voted(knotId, user))) ?? null) : null;
+export const wallFor = async (
+  knotId: string,
+  user: string | null
+): Promise<WallResponse> => {
+  const rows = await redis.zRange(P.wrong(knotId), 0, 29, {
+    by: 'rank',
+    reverse: true,
+  });
+  const mine = user
+    ? new Set(await redis.hKeys(P.wrongMine(knotId, user)))
+    : new Set<string>();
+  const votedFor = user
+    ? ((await redis.get(P.voted(knotId, user))) ?? null)
+    : null;
   const entries: WallEntry[] = [];
   for (const r of rows) {
     const votes = (await redis.zScore(P.wrongVotes(knotId), r.member)) ?? 0;
-    entries.push({ guess: r.member, count: Math.round(r.score), votes: Math.round(votes), mine: mine.has(r.member) });
+    entries.push({
+      guess: r.member,
+      count: Math.round(r.score),
+      votes: Math.round(votes),
+      mine: mine.has(r.member),
+    });
   }
   entries.sort((a, b) => b.votes - a.votes || b.count - a.count);
   return { entries, votedFor };

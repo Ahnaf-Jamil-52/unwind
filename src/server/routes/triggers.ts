@@ -9,9 +9,18 @@ export const triggers = new Hono();
 triggers.post('/on-app-install', async (c) => {
   try {
     const { postId } = await ensureDailyPost();
-    return c.json<TriggerResponse>({ status: 'success', message: `Daily knot ${postId} in r/${context.subredditName}` }, 200);
+    return c.json<TriggerResponse>(
+      {
+        status: 'success',
+        message: `Daily knot ${postId} in r/${context.subredditName}`,
+      },
+      200
+    );
   } catch (error) {
     console.error(`Error creating post: ${error}`);
-    return c.json<TriggerResponse>({ status: 'error', message: 'Failed to create post' }, 400);
+    return c.json<TriggerResponse>(
+      { status: 'error', message: 'Failed to create post' },
+      400
+    );
   }
 });

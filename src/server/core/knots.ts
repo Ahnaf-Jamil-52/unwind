@@ -3,7 +3,11 @@
 import { redis } from '@devvit/web/server';
 import type { PublicKnot } from '../../shared/api';
 import { countCrossings, type Pt } from '../../shared/geometry';
-import { BRAND_KNOT_PALETTE, SEED_KNOTS, type SeedKnot } from '../../shared/knots';
+import {
+  BRAND_KNOT_PALETTE,
+  SEED_KNOTS,
+  type SeedKnot,
+} from '../../shared/knots';
 import type { BuiltKnot } from '../../shared/maker';
 import { scrambleKnot, simplify } from '../../shared/scramble';
 import { addDays, dayIndex, parseJson, randomId, todayUtc } from './util';
@@ -39,9 +43,11 @@ export const K = {
   featured: 'community:featured',
 } as const;
 
-export const parFor = (knot: Pick<SeedKnot, 'home'>) => Math.max(6, Math.round(knot.home.length * 0.75));
+export const parFor = (knot: Pick<SeedKnot, 'home'>) =>
+  Math.max(6, Math.round(knot.home.length * 0.75));
 
-export const loadKnot = async (id: string): Promise<StoredKnot | null> => parseJson<StoredKnot>(await redis.get(K.knot(id)));
+export const loadKnot = async (id: string): Promise<StoredKnot | null> =>
+  parseJson<StoredKnot>(await redis.get(K.knot(id)));
 
 export const saveKnot = async (knot: StoredKnot) => {
   await redis.set(K.knot(knot.id), JSON.stringify(knot));
@@ -57,10 +63,22 @@ const WEEKDAY_BANDS: [number, number][] = [
   [26, 32],
   [28, 34],
 ];
-export const bandFor = (date: string): [number, number] => WEEKDAY_BANDS[new Date(`${date}T00:00:00Z`).getUTCDay()]!;
+export const bandFor = (date: string): [number, number] =>
+  WEEKDAY_BANDS[new Date(`${date}T00:00:00Z`).getUTCDay()]!;
 
-const finish = (base: SeedKnot, id: string, date: string, number: number, source: StoredKnot['source'], seed: number): StoredKnot => {
-  const scrambled = scrambleKnot(base, seed, source === 'community' ? [20, 28] : bandFor(date));
+const finish = (
+  base: SeedKnot,
+  id: string,
+  date: string,
+  number: number,
+  source: StoredKnot['source'],
+  seed: number
+): StoredKnot => {
+  const scrambled = scrambleKnot(
+    base,
+    seed,
+    source === 'community' ? [20, 28] : bandFor(date)
+  );
   return {
     ...base,
     id,
@@ -76,11 +94,15 @@ const finish = (base: SeedKnot, id: string, date: string, number: number, source
   };
 };
 
-const isSunday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
+const isSunday = (date: string) =>
+  new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
 
 /** The best approved community knot that has not been a daily yet (for Sunday picks). */
 const nextCommunityPick = async (): Promise<StoredKnot | null> => {
-  const top = await redis.zRange(K.communityTop, 0, 9, { by: 'rank', reverse: true });
+  const top = await redis.zRange(K.communityTop, 0, 9, {
+    by: 'rank',
+    reverse: true,
+  });
   for (const { member } of top) {
     if (await redis.hGet(K.featured, member)) continue;
     const knot = await loadKnot(member);
@@ -106,14 +128,23 @@ const dailyId = (date: string) => `d_${date.replace(/-/g, '')}`;
  * The knot of a day, created on first use (by the scheduler at 00:00 UTC, or by the first visitor
  * if the scheduler has not run yet). Sundays feature a community knot when one is waiting.
  */
-export const ensureDay = async (date: string = todayUtc()): Promise<StoredKnot> => {
+export const ensureDay = async (
+  date: string = todayUtc()
+): Promise<StoredKnot> => {
   for (let attempt = 0; attempt < 20; attempt++) {
     const id = await redis.get(K.daily(date));
     if (id) {
       const knot = await loadKnot(id);
       if (knot && knot.rules !== RULES) {
         // Made under older scramble rules: a fresh tangle of the same picture (homes never change).
-        const fresh = finish(knot, knot.id, knot.date, knot.number, knot.source, knot.seed);
+        const fresh = finish(
+          knot,
+          knot.id,
+          knot.date,
+          knot.number,
+          knot.source,
+          knot.seed
+        );
         await saveKnot({ ...fresh, baseId: knot.baseId });
         return { ...fresh, baseId: knot.baseId };
       }
@@ -142,7 +173,14 @@ export const ensureDay = async (date: string = todayUtc()): Promise<StoredKnot> 
           base = SEED_KNOTS[(used - 1) % SEED_KNOTS.length]!;
         }
         const number = await redis.incrBy(K.seq, 1);
-        const knot = finish(base, dailyId(date), date, number, 'daily', base.seed + number * 7919);
+        const knot = finish(
+          base,
+          dailyId(date),
+          date,
+          number,
+          'daily',
+          base.seed + number * 7919
+        );
         await saveKnot(knot);
         await redis.set(K.daily(date), knot.id);
         await redis.zAdd(K.days, { member: date, score: dayIndex(date) });
@@ -168,7 +206,10 @@ export const publishedDays = async (): Promise<string[]> => {
 };
 
 /** Turn an approved maker drawing into a stored community knot. */
-export const createCommunityKnot = async (b: BuiltKnot, creator: string): Promise<StoredKnot> => {
+export const createCommunityKnot = async (
+  b: BuiltKnot,
+  creator: string
+): Promise<StoredKnot> => {
   const base: SeedKnot = {
     id: `c_${randomId(10)}`,
     number: 0,
@@ -198,8 +239,17 @@ export const createCommunityKnot = async (b: BuiltKnot, creator: string): Promis
 };
 
 /** A few rough blobs of the picture (never readable), for teasers and the community list. */
-export const silhouetteOf = (knot: Pick<SeedKnot, 'regions' | 'home'>): Pt[][] =>
-  knot.regions.map((reg) => simplify(reg.nodes.map((i) => knot.home[i]!), 0.13)).filter((s) => s.length >= 3);
+export const silhouetteOf = (
+  knot: Pick<SeedKnot, 'regions' | 'home'>
+): Pt[][] =>
+  knot.regions
+    .map((reg) =>
+      simplify(
+        reg.nodes.map((i) => knot.home[i]!),
+        0.13
+      )
+    )
+    .filter((s) => s.length >= 3);
 
 /** Everything the client may see before the knot is solved: no answer, no home layout. */
 export const toPublic = (k: StoredKnot): PublicKnot => ({
@@ -220,4 +270,5 @@ export const toPublic = (k: StoredKnot): PublicKnot => ({
   palette: k.palette,
 });
 
-export const nextMidnight = (date: string = todayUtc()) => `${addDays(date, 1)}T00:00:00.000Z`;
+export const nextMidnight = (date: string = todayUtc()) =>
+  `${addDays(date, 1)}T00:00:00.000Z`;

@@ -18,13 +18,20 @@ export const mulberry32 = (seed: number) => {
  * Pins on a circle, starting from their angular order around the drawing (almost untangled),
  * then random swaps until the crossing count lands in the target band (plan.md section 4.9).
  */
-export const scrambleKnot = (knot: SeedKnot, seed: number, band: [number, number] = [20, 30]): Pt[] => {
+export const scrambleKnot = (
+  knot: SeedKnot,
+  seed: number,
+  band: [number, number] = [20, 30]
+): Pt[] => {
   const r = mulberry32(seed);
   const anchors = new Set(knot.anchors);
   const free = knot.home.map((_, i) => i).filter((i) => !anchors.has(i));
   const n = free.length;
   const order = free
-    .map((i) => ({ i, a: Math.atan2(knot.home[i]!.y - 0.5, knot.home[i]!.x - 0.5) }))
+    .map((i) => ({
+      i,
+      a: Math.atan2(knot.home[i]!.y - 0.5, knot.home[i]!.x - 0.5),
+    }))
     .sort((a, b) => a.a - b.a)
     .map((o) => o.i);
   const place = (ord: number[]): Pt[] => {
@@ -32,15 +39,25 @@ export const scrambleKnot = (knot: SeedKnot, seed: number, band: [number, number
     ord.forEach((id, k) => {
       const ang = (k / n) * Math.PI * 2 - Math.PI / 2;
       const wobble = ((id * 9301 + seed) % 100) / 100 - 0.5;
-      out[id] = { x: 0.5 + Math.cos(ang) * (0.33 + wobble * 0.03), y: 0.5 + Math.sin(ang) * (0.33 + wobble * 0.03) };
+      out[id] = {
+        x: 0.5 + Math.cos(ang) * (0.33 + wobble * 0.03),
+        y: 0.5 + Math.sin(ang) * (0.33 + wobble * 0.03),
+      };
     });
     return out;
   };
   // A movable pin starting near its home would sew itself in before the player touches it.
-  const nearHome = (l: Pt[]) => free.filter((id) => Math.hypot(l[id]!.x - knot.home[id]!.x, l[id]!.y - knot.home[id]!.y) < 0.18).length;
+  const nearHome = (l: Pt[]) =>
+    free.filter(
+      (id) =>
+        Math.hypot(l[id]!.x - knot.home[id]!.x, l[id]!.y - knot.home[id]!.y) <
+        0.18
+    ).length;
   // Random swaps until the count lands in the band with no pin near home. A swap is kept when it
   // does not make things worse (dense drawings can start above the band and only get close to it).
-  const off = (l: Pt[], c: number) => (c < band[0] ? band[0] - c : c > band[1] ? c - band[1] : 0) + nearHome(l) * 50;
+  const off = (l: Pt[], c: number) =>
+    (c < band[0] ? band[0] - c : c > band[1] ? c - band[1] : 0) +
+    nearHome(l) * 50;
   let layout = place(order);
   let cost = off(layout, countCrossings(layout, knot.edges));
   for (let step = 0; step < 800 && cost > 0; step++) {
@@ -61,7 +78,11 @@ export const scrambleKnot = (knot: SeedKnot, seed: number, band: [number, number
   // Last resort if swaps could not clear every pin from its home.
   free.forEach((id) => {
     const h = knot.home[id]!;
-    for (let k = 0; k < 6 && Math.hypot(layout[id]!.x - h.x, layout[id]!.y - h.y) < 0.18; k++) {
+    for (
+      let k = 0;
+      k < 6 && Math.hypot(layout[id]!.x - h.x, layout[id]!.y - h.y) < 0.18;
+      k++
+    ) {
       const p = layout[id]!;
       const a = Math.atan2(p.y - 0.5, p.x - 0.5) + Math.PI / 3;
       const r = Math.hypot(p.x - 0.5, p.y - 0.5) || 0.33;
@@ -74,12 +95,17 @@ export const scrambleKnot = (knot: SeedKnot, seed: number, band: [number, number
 /** Drop the least important vertices until every remaining one matters more than tol (Visvalingam). */
 export const simplify = (pts: Pt[], tol: number): Pt[] => {
   const out = pts.slice();
-  const area = (a: Pt, b: Pt, c: Pt) => Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+  const area = (a: Pt, b: Pt, c: Pt) =>
+    Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
   while (out.length > 4) {
     let best = -1;
     let bestA = Infinity;
     for (let i = 0; i < out.length; i++) {
-      const a = area(out[(i - 1 + out.length) % out.length]!, out[i]!, out[(i + 1) % out.length]!);
+      const a = area(
+        out[(i - 1 + out.length) % out.length]!,
+        out[i]!,
+        out[(i + 1) % out.length]!
+      );
       if (a < bestA) {
         bestA = a;
         best = i;

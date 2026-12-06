@@ -8,7 +8,10 @@ import { todayUtc } from '../core/util';
 
 export const scheduler = new Hono();
 
-const ok = (c: { json: (v: unknown, s?: 200) => Response }, extra: Record<string, unknown> = {}) => c.json({ status: 'ok', ...extra }, 200);
+const ok = (
+  c: { json: (v: unknown, s?: 200) => Response },
+  extra: Record<string, unknown> = {}
+) => c.json({ status: 'ok', ...extra }, 200);
 
 /** 00:00 UTC: today's knot and its pinned post. */
 scheduler.post('/daily-post', async (c) => {
@@ -24,14 +27,20 @@ scheduler.post('/finalize-day', async (c) => {
 
 /** Every 10 minutes: community knots ranked by their post score (the Top tab and Sunday picks). */
 scheduler.post('/refresh-stats', async (c) => {
-  const rows = await redis.zRange(K.communityNew, 0, 99, { by: 'rank', reverse: true });
+  const rows = await redis.zRange(K.communityNew, 0, 99, {
+    by: 'rank',
+    reverse: true,
+  });
   let updated = 0;
   for (const { member } of rows) {
     const postId = await redis.get(`knotpost:${member}`);
     if (!postId) continue;
     try {
       const post = await reddit.getPostById(postId as `t3_${string}`);
-      await redis.zAdd(K.communityTop, { member, score: Math.max(0, post.score) });
+      await redis.zAdd(K.communityTop, {
+        member,
+        score: Math.max(0, post.score),
+      });
       updated++;
     } catch (err) {
       console.error('refresh-stats: post lookup failed', member, err);
@@ -54,7 +63,11 @@ scheduler.post('/daily-reminder', async (c) => {
     const r = await notifications.enqueue({
       title: 'Unwind',
       body: `Knot No. ${knot.number} is ready`,
-      recipients: batch.map((userId) => ({ userId: userId as `t2_${string}`, link: postId as `t3_${string}`, data: {} })),
+      recipients: batch.map((userId) => ({
+        userId: userId as `t2_${string}`,
+        link: postId as `t3_${string}`,
+        data: {},
+      })),
     });
     sent += r.successCount;
     batch = [];
@@ -64,6 +77,8 @@ scheduler.post('/daily-reminder', async (c) => {
     if (batch.length >= 1000) await flush();
   }
   await flush();
-  await redis.set(sentKey, '1', { expiration: new Date(Date.now() + 2 * 86_400_000) });
+  await redis.set(sentKey, '1', {
+    expiration: new Date(Date.now() + 2 * 86_400_000),
+  });
   return ok(c, { sent });
 });

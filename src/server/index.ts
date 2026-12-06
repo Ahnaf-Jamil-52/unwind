@@ -13,7 +13,9 @@ const internal = new Hono();
 app.use('*', async (c, next) => {
   const t = Date.now();
   await next();
-  console.log(`[req] ${c.req.method} ${c.req.path} ${c.res.status} ${Date.now() - t}ms ${context.username ?? 'guest'}`);
+  console.log(
+    `[req] ${c.req.method} ${c.req.path} ${c.res.status} ${Date.now() - t}ms ${context.username ?? (context.userId ? `uid:${context.userId}` : 'guest')}`
+  );
 });
 
 internal.route('/menu', menu);

@@ -5,7 +5,17 @@
 import { useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { Mood, RefineRequest, RefineResponse } from '../../shared/api';
 import type { Edge, Pt } from '../../shared/geometry';
-import { MAKER_LIMITS, buildKnot, detailProblems, drawingProblems, threadCrosses, threadGrazesDot, type BuiltKnot, type KnotDraft, type KnotMotion } from '../../shared/maker';
+import {
+  MAKER_LIMITS,
+  buildKnot,
+  detailProblems,
+  drawingProblems,
+  threadCrosses,
+  threadGrazesDot,
+  type BuiltKnot,
+  type KnotDraft,
+  type KnotMotion,
+} from '../../shared/maker';
 import { audio } from '../audio/engine';
 import { CloseIcon } from './icons';
 import { Mascot, type MascotMood } from './Mascot';
@@ -32,24 +42,38 @@ const MOTIONS: { key: KnotMotion; label: string }[] = [
   { key: 'soar', label: 'Soars' },
 ];
 
-
 type Props = {
   hidden: boolean;
   /** Moves of the maker's own successful test solve, or null if not yet solved. */
   solvedMoves: number | null;
   onClose: () => void;
   onTest: (knot: BuiltKnot) => void;
-  onSubmit: (draft: KnotDraft, moves: number) => Promise<{ queuePosition: number } | null>;
+  onSubmit: (
+    draft: KnotDraft,
+    moves: number
+  ) => Promise<{ queuePosition: number } | null>;
   /** Polish the drawing and fill in the answer words (server: model or built-in). */
   onPolish: (req: RefineRequest) => Promise<RefineResponse | null>;
 };
 
-export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPolish }: Props) => {
+export const KnotMaker = ({
+  hidden,
+  solvedMoves,
+  onClose,
+  onTest,
+  onSubmit,
+  onPolish,
+}: Props) => {
   const [step, setStep] = useState<Step>('draw');
   const [home, setHome] = useState<Pt[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [history, setHistory] = useState<('dot' | 'edge')[]>([]);
-  const [tie, setTie] = useState<{ from: number; to: Pt; target: number; bad: string | null } | null>(null);
+  const [tie, setTie] = useState<{
+    from: number;
+    to: Pt;
+    target: number;
+    bad: string | null;
+  } | null>(null);
   const [shake, setShake] = useState<{ a: Pt; b: Pt; at: number } | null>(null);
   const [warn, setWarn] = useState<string | null>(null);
   const [clearArmed, setClearArmed] = useState(false);
@@ -82,9 +106,16 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
     setStep('polish');
     setPolishing(true);
     setPolished(null);
-    const res = await onPolish({ answer: answer.trim().toLowerCase(), home, edges });
+    const res = await onPolish({
+      answer: answer.trim().toLowerCase(),
+      home,
+      edges,
+    });
     setPolishing(false);
-    if (!res) return setWarn('Could not polish right now. Your drawing is kept as it is.');
+    if (!res)
+      return setWarn(
+        'Could not polish right now. Your drawing is kept as it is.'
+      );
     setPolished(res);
     audio.chime();
     // Morph from the maker's drawing to the polished one.
@@ -101,8 +132,14 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
   // ---- drawing ----
   const toBoard = (e: PointerEvent<SVGSVGElement>): Pt => {
     const r = svgRef.current!.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+    return {
+      x: (e.clientX - r.left) / r.width,
+      y: (e.clientY - r.top) / r.height,
+    };
   };
+  /** Board units for a size in CSS px, so finger targets stay at least that big on any screen. */
+  const px = (n: number) =>
+    n / Math.max(1, svgRef.current?.getBoundingClientRect().width ?? 300);
   const nearest = (p: Pt, within: number) => {
     let best = -1;
     let bd = within;
@@ -117,16 +154,23 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
   };
   const tieProblem = (a: number, b: number): string | null => {
     if (a === b) return null;
-    if (edges.some(([c, d]) => (c === a && d === b) || (c === b && d === a))) return 'Those two are already tied.';
-    if (Math.hypot(home[a]!.x - home[b]!.x, home[a]!.y - home[b]!.y) < MAKER_LIMITS.minThread) return 'That thread is too short.';
-    if (threadCrosses(home, edges, a, b)) return 'That thread would cross another.';
-    if (threadGrazesDot(home, a, b)) return 'That thread runs over another dot.';
+    if (edges.some(([c, d]) => (c === a && d === b) || (c === b && d === a)))
+      return 'Those two are already tied.';
+    if (
+      Math.hypot(home[a]!.x - home[b]!.x, home[a]!.y - home[b]!.y) <
+      MAKER_LIMITS.minThread
+    )
+      return 'That thread is too short.';
+    if (threadCrosses(home, edges, a, b))
+      return 'That thread would cross another.';
+    if (threadGrazesDot(home, a, b))
+      return 'That thread runs over another dot.';
     return null;
   };
   const onDown = (e: PointerEvent<SVGSVGElement>) => {
     const p = toBoard(e);
     setClearArmed(false);
-    const hit = nearest(p, 0.045);
+    const hit = nearest(p, Math.max(0.045, px(24)));
     if (hit >= 0) {
       svgRef.current!.setPointerCapture(e.pointerId);
       setTie({ from: hit, to: p, target: -1, bad: null });
@@ -134,9 +178,14 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
       return;
     }
     const fromCentre = Math.hypot(p.x - 0.5, p.y - 0.5);
-    if (fromCentre > MAKER_LIMITS.radius) return setWarn('Keep dots inside the dashed circle.');
-    if (home.length >= MAKER_LIMITS.maxDots) return setWarn(`That is the most dots a knot can have (${MAKER_LIMITS.maxDots}).`);
-    if (nearest(p, MAKER_LIMITS.minDotGap) >= 0) return setWarn('Too close to another dot.');
+    if (fromCentre > MAKER_LIMITS.radius)
+      return setWarn('Keep dots inside the dashed circle.');
+    if (home.length >= MAKER_LIMITS.maxDots)
+      return setWarn(
+        `That is the most dots a knot can have (${MAKER_LIMITS.maxDots}).`
+      );
+    if (nearest(p, MAKER_LIMITS.minDotGap) >= 0)
+      return setWarn('Too close to another dot.');
     setHome((h) => [...h, p]);
     setHistory((h) => [...h, 'dot']);
     setWarn(null);
@@ -145,8 +194,16 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
   const onMove = (e: PointerEvent<SVGSVGElement>) => {
     if (!tie) return;
     const p = toBoard(e);
-    const target = nearest(p, 0.05);
-    setTie({ ...tie, to: p, target: target === tie.from ? -1 : target, bad: target >= 0 && target !== tie.from ? tieProblem(tie.from, target) : null });
+    const target = nearest(p, Math.max(0.05, px(26)));
+    setTie({
+      ...tie,
+      to: p,
+      target: target === tie.from ? -1 : target,
+      bad:
+        target >= 0 && target !== tie.from
+          ? tieProblem(tie.from, target)
+          : null,
+    });
   };
   const onUp = () => {
     if (!tie) return;
@@ -192,23 +249,44 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
       ? warn
         ? { text: warn, mood: 'think' }
         : home.length === 0
-          ? { text: 'Tap the fabric to place dots where your picture has corners.', mood: 'happy' }
+          ? {
+              text: 'Tap the fabric to place dots where your picture has corners.',
+              mood: 'happy',
+            }
           : edges.length === 0
-            ? { text: 'Now drag from one dot to another to tie a thread.', mood: 'idle' }
+            ? {
+                text: 'Now drag from one dot to another to tie a thread.',
+                mood: 'idle',
+              }
             : problems.length
               ? { text: problems[0]!, mood: 'idle' }
-              : { text: 'Lovely! When it looks right, tell me what it is.', mood: 'cheer' }
+              : {
+                  text: 'Lovely! When it looks right, tell me what it is.',
+                  mood: 'cheer',
+                }
       : step === 'details'
-        ? { text: 'What did you draw? I will tidy it and think of the other words people might guess.', mood: 'think' }
+        ? {
+            text: 'What did you draw? I will tidy it and think of the other words people might guess.',
+            mood: 'think',
+          }
         : step === 'polish'
           ? polishing
             ? { text: 'Let me tidy that up for you...', mood: 'think' }
-            : { text: 'All neat! I also filled in other answers and close guesses.', mood: 'cheer' }
-        : step === 'test'
-          ? solvedMoves !== null
-            ? { text: `You solved it in ${solvedMoves} moves. It is fair! Send it to the moderators?`, mood: 'cheer' }
-            : { text: 'Untangle your own knot once. That proves it can be solved.', mood: 'wink' }
-          : { text: 'Sent! The moderators will take a look.', mood: 'cheer' };
+            : {
+                text: 'All neat! I also filled in other answers and close guesses.',
+                mood: 'cheer',
+              }
+          : step === 'test'
+            ? solvedMoves !== null
+              ? {
+                  text: `You solved it in ${solvedMoves} moves. It is fair! Send it to the moderators?`,
+                  mood: 'cheer',
+                }
+              : {
+                  text: 'Untangle your own knot once. That proves it can be solved.',
+                  mood: 'wink',
+                }
+            : { text: 'Sent! The moderators will take a look.', mood: 'cheer' };
 
   const send = async () => {
     if (solvedMoves === null || sending) return;
@@ -225,21 +303,50 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
   const drawing = (small = false, pts: Pt[] = home) => (
     <>
       <circle cx="0.5" cy="0.5" r="0.48" className="mk-fabric" />
-      {!small && <circle cx="0.5" cy="0.5" r={MAKER_LIMITS.radius} className="mk-limit" />}
+      {!small && (
+        <circle
+          cx="0.5"
+          cy="0.5"
+          r={MAKER_LIMITS.radius}
+          className="mk-limit"
+        />
+      )}
       {edges.map(([a, b], i) => (
-        <line key={i} x1={pts[a]!.x} y1={pts[a]!.y} x2={pts[b]!.x} y2={pts[b]!.y} className="mk-thread" />
+        <line
+          key={i}
+          x1={pts[a]!.x}
+          y1={pts[a]!.y}
+          x2={pts[b]!.x}
+          y2={pts[b]!.y}
+          className="mk-thread"
+        />
       ))}
       {pts.map((p, i) => (
         <g key={i}>
-          <circle cx={p.x} cy={p.y} r={small ? 0.026 : 0.022} className={`mk-dot ${tie && (tie.from === i || tie.target === i) ? 'is-active' : ''}`} />
-          <circle cx={p.x - 0.007} cy={p.y - 0.007} r={0.006} fill="rgba(255,255,255,0.7)" />
+          <circle
+            cx={p.x}
+            cy={p.y}
+            r={small ? 0.026 : 0.022}
+            className={`mk-dot ${tie && (tie.from === i || tie.target === i) ? 'is-active' : ''}`}
+          />
+          <circle
+            cx={p.x - 0.007}
+            cy={p.y - 0.007}
+            r={0.006}
+            fill="rgba(255,255,255,0.7)"
+          />
         </g>
       ))}
     </>
   );
 
   return (
-    <div className="maker" hidden={hidden} role="dialog" aria-label="Knot maker">
+    <div
+      className="maker"
+      hidden={hidden}
+      role="dialog"
+      aria-label="Knot maker"
+    >
       <header className="maker-head">
         <div>
           <small>Knot maker</small>
@@ -247,10 +354,19 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
         </div>
         <div className="maker-steps" aria-hidden="true">
           {STEPS.map((s, i) => (
-            <i key={s.key} className={i === stepIndex ? 'is-on' : i < stepIndex ? 'is-done' : ''} />
+            <i
+              key={s.key}
+              className={
+                i === stepIndex ? 'is-on' : i < stepIndex ? 'is-done' : ''
+              }
+            />
           ))}
         </div>
-        <button className="icon-btn" aria-label="Close the knot maker" onClick={onClose}>
+        <button
+          className="icon-btn"
+          aria-label="Close the knot maker"
+          onClick={onClose}
+        >
           <CloseIcon />
         </button>
       </header>
@@ -263,7 +379,7 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
       </div>
 
       {step === 'draw' && (
-        <section className="maker-body">
+        <section className="maker-body is-draw">
           <svg
             ref={svgRef}
             className="mk-board"
@@ -276,23 +392,55 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
             aria-label={`Drawing: ${home.length} dots, ${edges.length} threads`}
           >
             {drawing()}
-            {tie && <line x1={home[tie.from]!.x} y1={home[tie.from]!.y} x2={tie.to.x} y2={tie.to.y} className={`mk-tie ${tie.bad ? 'is-bad' : ''}`} />}
-            {shake && <line key={shake.at} x1={shake.a.x} y1={shake.a.y} x2={shake.b.x} y2={shake.b.y} className="mk-tie is-bad is-shake" />}
+            {tie && (
+              <line
+                x1={home[tie.from]!.x}
+                y1={home[tie.from]!.y}
+                x2={tie.to.x}
+                y2={tie.to.y}
+                className={`mk-tie ${tie.bad ? 'is-bad' : ''}`}
+              />
+            )}
+            {shake && (
+              <line
+                key={shake.at}
+                x1={shake.a.x}
+                y1={shake.a.y}
+                x2={shake.b.x}
+                y2={shake.b.y}
+                className="mk-tie is-bad is-shake"
+              />
+            )}
           </svg>
-          <div className="maker-tools">
-            <span className="maker-count">
-              {home.length} dots <span aria-hidden="true">/</span> {edges.length} threads
-            </span>
-            <button className="btn is-secondary" onClick={undo} disabled={history.length === 0}>
-              Undo
-            </button>
-            <button className="btn is-text" onClick={clear} disabled={home.length === 0}>
-              {clearArmed ? 'Tap to clear' : 'Clear'}
+          <div className="maker-side">
+            <div className="maker-tools">
+              <span className="maker-count">
+                {home.length} dots <span aria-hidden="true">/</span>{' '}
+                {edges.length} threads
+              </span>
+              <button
+                className="btn is-secondary"
+                onClick={undo}
+                disabled={history.length === 0}
+              >
+                Undo
+              </button>
+              <button
+                className="btn is-text"
+                onClick={clear}
+                disabled={home.length === 0}
+              >
+                {clearArmed ? 'Tap to clear' : 'Clear'}
+              </button>
+            </div>
+            <button
+              className="btn is-primary is-wide"
+              disabled={problems.length > 0}
+              onClick={() => (audio.swish(), setStep('details'))}
+            >
+              Next
             </button>
           </div>
-          <button className="btn is-primary is-wide" disabled={problems.length > 0} onClick={() => (audio.swish(), setStep('details'))}>
-            Next
-          </button>
         </section>
       )}
 
@@ -303,13 +451,24 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
           </svg>
           <label className="field">
             <span>What is it?</span>
-            <input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="a teapot" maxLength={24} autoComplete="off" />
+            <input
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              placeholder="a teapot"
+              maxLength={24}
+              autoComplete="off"
+            />
           </label>
           <div className="field">
             <span>Music mood</span>
             <div className="chips">
               {MOODS.map((m) => (
-                <button key={m.key} className={mood === m.key ? 'is-on' : ''} onClick={() => setMood(m.key)} aria-pressed={mood === m.key}>
+                <button
+                  key={m.key}
+                  className={mood === m.key ? 'is-on' : ''}
+                  onClick={() => setMood(m.key)}
+                  aria-pressed={mood === m.key}
+                >
                   {m.label}
                 </button>
               ))}
@@ -319,18 +478,32 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
             <span>After the reveal it</span>
             <div className="chips">
               {MOTIONS.map((m) => (
-                <button key={m.key} className={motion === m.key ? 'is-on' : ''} onClick={() => setMotion(m.key)} aria-pressed={motion === m.key}>
+                <button
+                  key={m.key}
+                  className={motion === m.key ? 'is-on' : ''}
+                  onClick={() => setMotion(m.key)}
+                  aria-pressed={motion === m.key}
+                >
                   {m.label}
                 </button>
               ))}
             </div>
           </div>
-          {detailIssues.length > 0 && answer.length > 0 && <p className="maker-issue">{detailIssues[0]}</p>}
+          {detailIssues.length > 0 && answer.length > 0 && (
+            <p className="maker-issue">{detailIssues[0]}</p>
+          )}
           <div className="actions">
-            <button className="btn is-secondary" onClick={() => setStep('draw')}>
+            <button
+              className="btn is-secondary"
+              onClick={() => setStep('draw')}
+            >
               Back
             </button>
-            <button className="btn is-primary" disabled={detailIssues.length > 0} onClick={() => void runPolish()}>
+            <button
+              className="btn is-primary"
+              disabled={detailIssues.length > 0}
+              onClick={() => void runPolish()}
+            >
               Next
             </button>
           </div>
@@ -338,9 +511,21 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
       )}
 
       {step === 'polish' && (
-        <section className="maker-body">
-          <svg className="mk-thumb is-large" viewBox="0 0 1 1" aria-hidden="true">
-            {drawing(true, polished ? home.map((p, i) => ({ x: p.x + (polished.home[i]!.x - p.x) * morph, y: p.y + (polished.home[i]!.y - p.y) * morph })) : home)}
+        <section className="maker-body is-polish">
+          <svg
+            className="mk-thumb is-large"
+            viewBox="0 0 1 1"
+            aria-hidden="true"
+          >
+            {drawing(
+              true,
+              polished
+                ? home.map((p, i) => ({
+                    x: p.x + (polished.home[i]!.x - p.x) * morph,
+                    y: p.y + (polished.home[i]!.y - p.y) * morph,
+                  }))
+                : home
+            )}
           </svg>
           {polishing && <p className="maker-summary">Tidying your drawing</p>}
           {polished && (
@@ -348,7 +533,11 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
               <div>
                 <small>People can also answer</small>
                 <div className="chips is-static">
-                  {polished.aliases.length ? polished.aliases.map((w) => <span key={w}>{w}</span>) : <span>{draft.answer}</span>}
+                  {polished.aliases.length ? (
+                    polished.aliases.map((w) => <span key={w}>{w}</span>)
+                  ) : (
+                    <span>{draft.answer}</span>
+                  )}
                 </div>
               </div>
               {polished.close.length > 0 && (
@@ -364,10 +553,17 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
             </div>
           )}
           <div className="actions">
-            <button className="btn is-secondary" onClick={() => (setPolished(null), setStep('draw'))}>
+            <button
+              className="btn is-secondary"
+              onClick={() => (setPolished(null), setStep('draw'))}
+            >
               Edit drawing
             </button>
-            <button className="btn is-primary" disabled={!polished} onClick={() => (audio.swish(), setStep('test'))}>
+            <button
+              className="btn is-primary"
+              disabled={!polished}
+              onClick={() => (audio.swish(), setStep('test'))}
+            >
               Looks good
             </button>
           </div>
@@ -376,17 +572,30 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
 
       {step === 'test' && (
         <section className="maker-body">
-          <svg className="mk-thumb is-large" viewBox="0 0 1 1" aria-hidden="true">
+          <svg
+            className="mk-thumb is-large"
+            viewBox="0 0 1 1"
+            aria-hidden="true"
+          >
             {drawing(true)}
           </svg>
           <p className="maker-summary">
-            <b>{draft.answer}</b> <span aria-hidden="true">/</span> {home.length} dots <span aria-hidden="true">/</span> {MOODS.find((m) => m.key === mood)?.label}
+            <b>{draft.answer}</b> <span aria-hidden="true">/</span>{' '}
+            {home.length} dots <span aria-hidden="true">/</span>{' '}
+            {MOODS.find((m) => m.key === mood)?.label}
           </p>
           <div className="actions">
-            <button className={`btn ${solvedMoves === null ? 'is-primary' : 'is-secondary'}`} onClick={() => onTest(buildKnot(draft))}>
+            <button
+              className={`btn ${solvedMoves === null ? 'is-primary' : 'is-secondary'}`}
+              onClick={() => onTest(buildKnot(draft))}
+            >
               {solvedMoves === null ? 'Test my knot' : 'Test again'}
             </button>
-            <button className="btn is-primary" disabled={solvedMoves === null || sending} onClick={() => void send()}>
+            <button
+              className="btn is-primary"
+              disabled={solvedMoves === null || sending}
+              onClick={() => void send()}
+            >
               {sending ? 'Sending' : 'Send it'}
             </button>
           </div>
@@ -398,11 +607,17 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPo
 
       {step === 'sent' && (
         <section className="maker-body maker-sent">
-          <svg className="mk-thumb is-large" viewBox="0 0 1 1" aria-hidden="true">
+          <svg
+            className="mk-thumb is-large"
+            viewBox="0 0 1 1"
+            aria-hidden="true"
+          >
             {drawing(true)}
           </svg>
           <p className="body">
-            Your <b>{draft.answer}</b> is in the moderators' queue{queue ? ` (number ${queue})` : ''}. If they approve it, it joins the daily knots with your name on it.
+            Your <b>{draft.answer}</b> is in the moderators' queue
+            {queue ? ` (number ${queue})` : ''}. If they approve it, it joins
+            the daily knots with your name on it.
           </p>
           <button className="btn is-primary is-wide" onClick={onClose}>
             Done

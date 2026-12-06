@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ArchiveDay, ArchiveResponse, CommunityResponse } from '../../shared/api';
 import { Silhouette } from './panels';
+import { Pager, useFitRows } from './fit';
 import type { UnwindApi } from '../net/api';
 import { formatDate } from './format';
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from './icons';
@@ -37,7 +38,10 @@ const weekLetter = (iso: string) =>
 
 /** Every solved knot becomes a little constellation: its picture as stars and faint lines. */
 const Sky = ({ data }: { data: ArchiveResponse }) => {
-  const solved = data.days.filter((d) => d.constellation).reverse();
+  // As many recent constellations as fit (rows of three); no scrolling.
+  const rows = typeof window !== 'undefined' && window.innerHeight < 760 ? 2 : 3;
+  const all = data.days.filter((d) => d.constellation).reverse();
+  const solved = all.slice(0, rows * 3);
   const week = data.days.slice(-7);
   return (
     <div className="sky">
@@ -110,6 +114,8 @@ const CommunityList = ({ api, busy, onPick }: { api: UnwindApi; busy: boolean; o
   const [sort, setSort] = useState<'top' | 'new'>('top');
   const [list, setList] = useState<CommunityResponse | null>(null);
   const [failed, setFailed] = useState(false);
+  const per = useFitRows(62, 340, 3, 8);
+  const [page, setPage] = useState(0);
   useEffect(() => {
     let cancelled = false;
     api
@@ -124,7 +130,7 @@ const CommunityList = ({ api, busy, onPick }: { api: UnwindApi; busy: boolean; o
     <div className="community">
       <div className="seg is-small" role="tablist" aria-label="Sort">
         {(['top', 'new'] as const).map((s) => (
-          <button key={s} role="tab" aria-selected={sort === s} className={sort === s ? 'is-on' : ''} onClick={() => setSort(s)}>
+          <button key={s} role="tab" aria-selected={sort === s} className={sort === s ? 'is-on' : ''} onClick={() => (setSort(s), setPage(0))}>
             {s === 'top' ? 'Top' : 'New'}
           </button>
         ))}
@@ -134,7 +140,7 @@ const CommunityList = ({ api, busy, onPick }: { api: UnwindApi; busy: boolean; o
       {!failed && !list && <p className="body is-muted lb-empty">Loading</p>}
       {list && (
         <ol className="community-list">
-          {list.knots.map((k, i) => (
+          {list.knots.slice(page * per, page * per + per).map((k, i) => (
             <li key={k.knotId} className="community-row" style={{ animationDelay: `${i * 40}ms` }}>
               <Silhouette shapes={k.silhouette} />
               <span className="community-text">
@@ -150,6 +156,7 @@ const CommunityList = ({ api, busy, onPick }: { api: UnwindApi; busy: boolean; o
           ))}
         </ol>
       )}
+      {list && <Pager page={page} per={per} total={list.knots.length} onPage={setPage} />}
     </div>
   );
 };
@@ -232,7 +239,7 @@ export const CalendarSheet = ({
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
-      <div className="surface sheet" role="dialog" aria-labelledby="cal-title">
+      <div className="surface sheet is-cal" role="dialog" aria-labelledby="cal-title">
         <button
           className="icon-btn sheet-close"
           aria-label="Close"
@@ -278,7 +285,7 @@ export const CalendarSheet = ({
             </p>
           )
         ) : (
-          <>
+          <div className="cal-body">
             <p className="body is-muted cal-note">
               Play any day you missed. Your streak stays safe.
             </p>
@@ -387,7 +394,7 @@ export const CalendarSheet = ({
                 </button>
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
     </>

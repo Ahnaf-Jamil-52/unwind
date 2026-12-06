@@ -5,6 +5,7 @@ import type { WallResponse } from '../../shared/api';
 import type { UnwindApi } from '../net/api';
 import { audio } from '../audio/engine';
 import { CloseIcon, UpvoteIcon } from './icons';
+import { Pager, useFitRows } from './fit';
 
 type WallSheetProps = { api: UnwindApi; knotId: string; onClose: () => void };
 
@@ -12,6 +13,8 @@ export const WallSheet = ({ api, knotId, onClose }: WallSheetProps) => {
   const [data, setData] = useState<WallResponse | null>(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const per = useFitRows(68, 250, 3, 8);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,7 +44,7 @@ export const WallSheet = ({ api, knotId, onClose }: WallSheetProps) => {
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
-      <div className="surface sheet is-tall" role="dialog" aria-labelledby="wall-title">
+      <div className="surface sheet is-tall is-wall" role="dialog" aria-labelledby="wall-title">
         <button className="icon-btn sheet-close" aria-label="Close" onClick={onClose}>
           <CloseIcon />
         </button>
@@ -53,7 +56,7 @@ export const WallSheet = ({ api, knotId, onClose }: WallSheetProps) => {
           {data && data.entries.length === 0 && <p className="body is-muted lb-empty">No wrong guesses yet. Everyone got it!</p>}
           {data && (
             <ol className="wall-list">
-              {data.entries.map((e, i) => {
+              {data.entries.slice(page * per, page * per + per).map((e, i) => {
                 const voted = data.votedFor === e.guess;
                 return (
                   <li key={e.guess} className={`wall-row ${voted ? 'is-voted' : ''}`} style={{ animationDelay: `${i * 40}ms` }}>
@@ -79,6 +82,7 @@ export const WallSheet = ({ api, knotId, onClose }: WallSheetProps) => {
               })}
             </ol>
           )}
+          {data && <Pager page={page} per={per} total={data.entries.length} onPage={setPage} />}
         </div>
       </div>
     </>

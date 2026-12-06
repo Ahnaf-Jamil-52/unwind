@@ -6,6 +6,7 @@ import type { UnwindApi } from '../net/api';
 import { pct, shareLine } from './format';
 import { useState as useLocalState } from 'react';
 import { CloseIcon, EyeOffIcon, UserCheckIcon, UserPlusIcon } from './icons';
+import { Pager, useFitRows } from './fit';
 
 // ---------- Share ----------
 
@@ -65,7 +66,7 @@ export const ShareSheet = ({ init, score, onPost, onChallenge, onClose, say }: S
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
-      <div className="surface sheet" role="dialog" aria-labelledby="share-title">
+      <div className="surface sheet is-share" role="dialog" aria-labelledby="share-title">
         <button className="icon-btn sheet-close" aria-label="Close" onClick={onClose}>
           <CloseIcon />
         </button>
@@ -174,6 +175,9 @@ export const LeaderboardSheet = ({ api, init, onClose }: LeaderboardSheetProps) 
   const [error, setError] = useState(false);
 
   const [version, setVersion] = useState(0);
+  // Rows that fit the sheet; the rest are a page away (no scrolling).
+  const per = useFitRows(50, 330, 3, 10);
+  const [lbPage, setLbPage] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
@@ -199,11 +203,12 @@ export const LeaderboardSheet = ({ api, init, onClose }: LeaderboardSheetProps) 
     reload();
   };
 
-  const meVisible = data?.me && data.entries.some((e) => e.isMe);
+  const shown = data ? data.entries.slice(lbPage * per, lbPage * per + per) : [];
+  const meVisible = data?.me && shown.some((e) => e.isMe);
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
-      <div className="surface sheet is-tall" role="dialog" aria-labelledby="lb-title">
+      <div className="surface sheet is-tall is-lb" role="dialog" aria-labelledby="lb-title">
         <button className="icon-btn sheet-close" aria-label="Close" onClick={onClose}>
           <CloseIcon />
         </button>
@@ -215,14 +220,14 @@ export const LeaderboardSheet = ({ api, init, onClose }: LeaderboardSheetProps) 
         </p>
         <div className="seg" role="tablist" aria-label="Who">
           {SCOPES.map((s) => (
-            <button key={s.key} role="tab" aria-selected={scope === s.key} className={scope === s.key ? 'is-on' : ''} onClick={() => setScope(s.key)}>
+            <button key={s.key} role="tab" aria-selected={scope === s.key} className={scope === s.key ? 'is-on' : ''} onClick={() => (setScope(s.key), setLbPage(0))}>
               {s.label}
             </button>
           ))}
         </div>
         <div className="seg is-small" role="tablist" aria-label="When">
           {(['today', 'all'] as const).map((p) => (
-            <button key={p} role="tab" aria-selected={period === p} className={period === p ? 'is-on' : ''} onClick={() => setPeriod(p)}>
+            <button key={p} role="tab" aria-selected={period === p} className={period === p ? 'is-on' : ''} onClick={() => (setPeriod(p), setLbPage(0))}>
               {p === 'today' ? 'Today' : 'All time'}
             </button>
           ))}
@@ -242,11 +247,12 @@ export const LeaderboardSheet = ({ api, init, onClose }: LeaderboardSheetProps) 
           )}
           {data && (
             <ol className="lb-list">
-              {data.entries.map((e) => (
+              {shown.map((e) => (
                 <Row key={e.username} e={e} period={period} onToggle={(x) => void toggle(x)} />
               ))}
             </ol>
           )}
+          {data && <Pager page={lbPage} per={per} total={data.entries.length} onPage={setLbPage} />}
         </div>
         {data?.me && !meVisible && (
           <ol className="lb-list is-me-pinned">

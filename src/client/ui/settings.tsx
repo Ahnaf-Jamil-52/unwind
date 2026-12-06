@@ -30,7 +30,7 @@ export const SettingsSheet = ({ onClose, onChange, onTutorial, onMake, onModerat
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
-      <div className="surface sheet" role="dialog" aria-labelledby="settings-title">
+      <div className="surface sheet is-settings" role="dialog" aria-labelledby="settings-title">
         <button className="icon-btn sheet-close" aria-label="Close" onClick={onClose}>
           <CloseIcon />
         </button>

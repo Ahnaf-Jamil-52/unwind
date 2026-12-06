@@ -144,7 +144,7 @@ export const GuessSheet = ({ hearts, progress, ranked, busy, onSubmit, onClose }
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
-      <div className="surface sheet" role="dialog" aria-labelledby="guess-title">
+      <div className="surface sheet is-guess" role="dialog" aria-labelledby="guess-title">
         <button className="icon-btn sheet-close" aria-label="Close" onClick={onClose}>
           <CloseIcon />
         </button>
@@ -304,18 +304,20 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
     { key: 'crowd', label: 'Crowd' },
   ];
   const [page, setPage] = useState(0);
-  const pagesRef = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const goTo = (i: number) => {
+    if (i < 0 || i >= pages.length || i === page) return;
     audio.tap(0.12);
     setPage(i);
-    const el = pagesRef.current;
-    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
   };
-  const onScroll = () => {
-    const el = pagesRef.current;
-    if (!el) return;
-    const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
-    if (i !== page) setPage(i);
+  // The pages sit on top of each other (no scrolling); a horizontal swipe changes page.
+  const onSwipeStart = (e: { clientX: number; clientY: number }) => (swipe.current = { x: e.clientX, y: e.clientY });
+  const onSwipeEnd = (e: { clientX: number; clientY: number }) => {
+    const s = swipe.current;
+    swipe.current = null;
+    if (!s) return;
+    const dx = e.clientX - s.x;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - s.y) * 1.5) goTo(page + (dx < 0 ? 1 : -1));
   };
   return (
     <div className="surface result" role="dialog" aria-labelledby="result-title">
@@ -326,8 +328,8 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
           </button>
         ))}
       </div>
-      <div className="result-pages" ref={pagesRef} onScroll={onScroll}>
-        <section className="result-page" aria-label="Score">
+      <div className="result-pages" onPointerDown={onSwipeStart} onPointerUp={onSwipeEnd}>
+        <section className={`result-page ${page === 0 ? 'is-on' : ''}`} aria-label="Score" aria-hidden={page !== 0}>
           <p className="meta">
             Knot No. {init.knot.number} <span aria-hidden="true">/</span> {withArticle(solve.reveal.answer)} <span aria-hidden="true">/</span> by u/{init.knot.creator}
           </p>
@@ -357,7 +359,7 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
           {solve.newFlair && <p className="flair">New flair: {solve.newFlair}</p>}
         </section>
         {score && (
-          <section className="result-page" aria-label="Details">
+          <section className={`result-page ${page === 1 ? 'is-on' : ''}`} aria-label="Details" aria-hidden={page !== 1}>
             <p className="page-title">How you scored</p>
             <dl className="breakdown">
               <div>
@@ -380,7 +382,7 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
             {solve.guessHistogram.length === 10 && <CrowdChart hist={solve.guessHistogram} you={score.calledAtP} avg={solve.crowdAvgGuessP} />}
           </section>
         )}
-        <section className="result-page" aria-label="Crowd">
+        <section className={`result-page ${page === pages.length - 1 ? 'is-on' : ''}`} aria-label="Crowd" aria-hidden={page !== pages.length - 1}>
           <p className="page-title">Today's crowd</p>
           {solve.crowdHeat && page === pages.length - 1 && <CrowdReplay heat={solve.crowdHeat} px={108} />}
           {solve.topWrongGuess && (

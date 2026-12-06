@@ -1,0 +1,768 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { showShareSheet } from '@devvit/web/client';
+import type { ChallengeData, InitResponse, SolveResponse } from '../shared/api';
+import { audio } from './audio/engine';
+import { KnotGame, type GameEvent } from './game/engine';
+import type { DrawState } from './game/renderer';
+import type { UnwindApi } from './net/api';
+import { applyTheme, BRAND, preferredTheme, prefersReducedMotion, THEMES, type ThemeName } from './theme/tokens';
+import { Board } from './ui/Board';
+import { Lockup } from './ui/Brand';
+import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
+import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SettingsIcon, ThreadIcon } from './ui/icons';
+import { SettingsSheet } from './ui/settings';
+import { Mascot } from './ui/Mascot';
+import { WallSheet } from './ui/wall';
+import { CalendarSheet } from './ui/calendar';
+import { CoachLine, GhostTouch, Spotlight, TOUR, TutorialDone, TutorialStart } from './ui/Coach';
+import { countCrossings, type Pt } from '../shared/geometry';
+import { LeaderboardSheet, ShareSheet } from './ui/social';
+import { withArticle } from './ui/format';
+import { GuessSheet, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
+
+type Phase = 'intro' | 'play' | 'reveal' | 'result';
+type Mode = 'ranked' | 'calm';
+
+const vibrate = (ms: number) => {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    // not supported
+  }
+};
+
+const shortDate = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+type GameScreenProps = {
+  api: UnwindApi;
+  init: InitResponse;
+  challenge: ChallengeData | null;
+  /** Swap in the knot of another day (from the calendar). Resolves false if it failed. */
+  onOpenDay: (date: string) => Promise<boolean>;
+  /** Swap in a community knot. Resolves false if it failed. */
+  onOpenCommunity?: ((knotId: string) => Promise<boolean>) | undefined;
+  /** First-launch tutorial round: home layout (known locally for the house) and the exit. */
+  tutorial?: { home: Pt[]; onDone: () => void } | undefined;
+  /** Knot maker test round: the maker untangles their own drawing once before sending it. */
+  makerTest?: { onDone: (moves: number) => void; onExit: () => void; forMod?: boolean } | undefined;
+  /** Open the knot maker (approved makers only). */
+  onMake?: (() => void) | undefined;
+  /** Open the moderator tools (moderators only). */
+  onModerate?: (() => void) | undefined;
+  /** Start the tutorial again (from Settings). */
+  onTutorial?: (() => void) | undefined;
+};
+
+export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, tutorial, onTutorial, makerTest, onMake, onModerate }: GameScreenProps) => {
+  // Guided rounds (tutorial, maker test) hide the daily extras.
+  const guided = !!tutorial || !!makerTest;
+  const knot = init.knot;
+  const themeName: ThemeName = preferredTheme();
+  const theme = THEMES[themeName];
+  const [game, setGame] = useState(() => new KnotGame(knot));
+  const [phase, setPhase] = useState<Phase>('intro');
+  const [mode, setMode] = useState<Mode>('ranked');
+  const [busy, setBusy] = useState(false);
+  const [hud, setHud] = useState({ crossings: game.crossings, progress: game.progress, timeLeft: knot.songSeconds });
+  const [bump, setBump] = useState(0);
+  const [hearts, setHearts] = useState(3);
+  const [guessOpen, setGuessOpen] = useState(false);
+  const [guessBusy, setGuessBusy] = useState(false);
+  const [calledAt, setCalledAt] = useState<number | null>(null);
+  const [toast, setToast] = useState<ToastMsg | null>(null);
+  const [solve, setSolve] = useState<SolveResponse | null>(null);
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [shared, setShared] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [playingNow, setPlayingNow] = useState(init.playingNow);
+  const [reminder, setReminder] = useState(init.user.notifications);
+  const [isMember, setIsMember] = useState(init.user.isMember);
+  const [boardOpen, setBoardOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [wallOpen, setWallOpen] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [songOver, setSongOver] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [patchOn, setPatchOn] = useState(false);
+  // Tutorial coaching: 0 = show a drag, 1 = explain snapping, 2 = point at Guess.
+  const [coach, setCoach] = useState(0);
+  // Tutorial tour: Purl walks through the screen before the first move.
+  const [tourStep, setTourStep] = useState(0);
+  const [grabbed, setGrabbed] = useState(false);
+  const tokenRef = useRef('');
+  const songOverRef = useRef(false);
+  const phaseRef = useRef<Phase>('intro');
+  const modeRef = useRef<Mode>('ranked');
+  const sentVersion = useRef(-1);
+  const inFlight = useRef(false);
+  const lastPluck = useRef(0);
+  useEffect(() => {
+    phaseRef.current = phase;
+    modeRef.current = mode;
+  }, [phase, mode]);
+
+  useEffect(() => applyTheme(theme, knot.mood), [theme, knot.mood]);
+  // Live presence: how many people have this knot open right now.
+  useEffect(() => api.watchPresence(knot.id, setPlayingNow), [api, knot.id]);
+  useEffect(() => {
+    game.setReducedMotion(prefersReducedMotion());
+  }, [game]);
+
+  // Local preview only: expose the game for scripted playtests.
+  useEffect(() => {
+    if (api.isMock) {
+      const w = window as unknown as { __unwindGame?: KnotGame; __unwindAudio?: typeof audio };
+      w.__unwindGame = game;
+      w.__unwindAudio = audio;
+    }
+  }, [api, game]);
+
+  const say = useCallback((text: string, kind: ToastMsg['kind'] = 'info') => setToast({ id: Date.now(), text, kind }), []);
+
+  // Sync free-pin homes with the server (or mock) while playing.
+  const syncLayout = useCallback(async () => {
+    if (inFlight.current || phaseRef.current !== 'play' || !tokenRef.current) return;
+    if (sentVersion.current === game.layoutVersion) return;
+    inFlight.current = true;
+    const version = game.layoutVersion;
+    try {
+      const res = await api.moveBatch({ startToken: tokenRef.current, layout: game.layout(), movesSoFar: game.moves });
+      game.applyHomes(res.homes, true);
+      sentVersion.current = version;
+    } catch {
+      // keep playing, retry on the next tick
+    } finally {
+      inFlight.current = false;
+    }
+  }, [api, game]);
+
+  useEffect(() => {
+    if (phase !== 'play') return;
+    const id = setInterval(() => void syncLayout(), 450);
+    return () => clearInterval(id);
+  }, [phase, syncLayout]);
+
+  // HUD clock.
+  useEffect(() => {
+    if (phase !== 'play') return;
+    const id = setInterval(() => {
+      const left = modeRef.current === 'ranked' && audio.ready ? Math.max(0, audio.songDuration() - audio.songElapsed()) : knot.songSeconds;
+      setHud((h) => ({ ...h, timeLeft: left }));
+    }, 250);
+    return () => clearInterval(id);
+  }, [phase, knot.songSeconds]);
+
+  const finish = useCallback(async () => {
+    if (phaseRef.current !== 'play') return;
+    phaseRef.current = 'reveal';
+    setGuessOpen(false);
+    const beat = audio.beatOffsetMs();
+    audio.stopSong();
+    try {
+      const res = await api.solve({
+        startToken: tokenRef.current,
+        layout: game.layout(),
+        moveLog: game.moveLog,
+        moves: game.moves,
+        finishedInTime: modeRef.current === 'ranked' && !songOverRef.current,
+        releaseBeatOffsetMs: modeRef.current === 'ranked' && !songOverRef.current ? beat : null,
+      });
+      game.startReveal(res.reveal);
+      audio.finale();
+      audio.duckMusic(0.35);
+      setTimeout(() => {
+        audio.setMusicSparse(false);
+        audio.duckMusic(1, 2);
+      }, 4200);
+      vibrate(30);
+      setSolve(res);
+      setPhase('reveal');
+      setTimeout(() => setShowAnswer(true), game.reducedMotion ? 400 : 2900);
+      if (!game.reducedMotion) {
+        // The finished embroidery peels off and comes alive.
+        setTimeout(() => {
+          game.setLifted(performance.now());
+          setPatchOn(true);
+          audio.correct();
+        }, 3500);
+      }
+      setTimeout(() => setPhase('result'), game.reducedMotion ? 900 : 6400);
+    } catch {
+      phaseRef.current = 'play';
+      say('Could not reach the server. Try one more move.', 'bad');
+    }
+  }, [api, game, say]);
+
+  // Game events drive sound, haptics and the HUD.
+  useEffect(() => {
+    const pluckEdges = (id: number, volume: number) => {
+      game.edges.forEach(([a, b], i) => {
+        if (a !== id && b !== id) return;
+        const pa = game.nodes[a]!;
+        const pb = game.nodes[b]!;
+        const len = Math.hypot(pa.x - pb.x, pa.y - pb.y);
+        audio.pluck(audio.degreeForLength(len), {
+          volume,
+          pan: (pa.x + pb.x - 1) * 0.9,
+          // Crossed threads shimmer out of tune; the dragged pin's threads slide into tune as it nears home.
+          detuneCents: game.crossing.crossedEdges.has(i) ? 38 : id === game.drag && game.homes[id] ? (1 - game.warmth) * 32 : 0,
+        });
+      });
+    };
+    return game.on((e: GameEvent) => {
+      switch (e.type) {
+        case 'grab':
+          setGrabbed(true);
+          vibrate(6);
+          pluckEdges(e.id, 0.28);
+          break;
+        case 'drag': {
+          const now = performance.now();
+          if (now - lastPluck.current > 140) {
+            lastPluck.current = now;
+            pluckEdges(e.id, 0.14);
+          }
+          break;
+        }
+        case 'peek':
+          // First grab of this pin: fetch its home so the warmth guide can work.
+          void api
+            .peek({ startToken: tokenRef.current, id: e.id })
+            .then((h) => game.applyHomes([h]))
+            .catch(() => undefined);
+          break;
+        case 'hot':
+          audio.chime();
+          vibrate(4);
+          break;
+        case 'hint':
+          audio.heartLost();
+          say('Here is where it belongs.', 'info');
+          break;
+        case 'release':
+          audio.thump(95, 0.07);
+          void syncLayout();
+          break;
+        case 'cleared':
+          audio.pluck(7 + Math.floor(Math.random() * 3), { volume: 0.42, pan: (e.at.x - 0.5) * 1.6 });
+          audio.setProgress(game.progress);
+          setHud((h) => ({ ...h, crossings: e.count, progress: game.progress }));
+          setBump((b) => b + 1);
+          break;
+        case 'created':
+          audio.pluck(2, { volume: 0.3, detuneCents: 40, pan: (e.at.x - 0.5) * 1.6 });
+          audio.setProgress(game.progress);
+          setHud((h) => ({ ...h, crossings: e.count, progress: game.progress }));
+          break;
+        case 'settled':
+          setHud((h) => ({ ...h, progress: game.progress }));
+          if (e.snapped) setCoach((c) => Math.max(c, 1));
+          if (game.progress >= 0.3) setCoach((c) => Math.max(c, 2));
+          audio.setProgress(game.progress);
+          if (e.snapped) {
+            audio.chime();
+            audio.thump(120, 0.08);
+            vibrate(8);
+          } else audio.chime();
+          break;
+        case 'locked':
+          audio.tap(0.12);
+          say('That one is sewn in place.');
+          break;
+        case 'solved':
+          setHud((h) => ({ ...h, crossings: 0, progress: 1 }));
+          void finish();
+          break;
+      }
+    });
+  }, [game, finish, syncLayout, say, api]);
+
+  const start = async (m: Mode) => {
+    if (busy) return;
+    setBusy(true);
+    audio.unlock(knot.mood);
+    audio.tap(0.2);
+    try {
+      const fresh = phase === 'intro' && m === mode && game.phase === 'intro' ? game : new KnotGame(knot);
+      fresh.setReducedMotion(prefersReducedMotion());
+      const res = await api.start({ knotId: knot.id, mode: m });
+      if (challenge && init.user.username && challenge.from !== init.user.username) void api.acceptChallenge({ from: challenge.from }).catch(() => undefined);
+      tokenRef.current = res.startToken;
+      songOverRef.current = false;
+      setSongOver(false);
+      sentVersion.current = -1;
+      setHearts(res.hearts);
+      setCalledAt(null);
+      setSolve(null);
+      setShowAnswer(false);
+      setShared(false);
+      setPatchOn(false);
+      setMode(m);
+      modeRef.current = m;
+      if (fresh !== game) setGame(fresh);
+      fresh.begin();
+      setHud({ crossings: fresh.crossings, progress: fresh.progress, timeLeft: knot.songSeconds });
+      audio.startPad();
+      audio.setProgress(fresh.progress);
+      audio.startMusic(knot.mood, knot.bpm);
+      audio.setMusicSparse(true);
+      if (m === 'ranked') {
+        audio.startSong(knot.seed, knot.bpm, knot.songSeconds, () => {
+          songOverRef.current = true;
+          setSongOver(true);
+          audio.timeout();
+          say('The song ended. Keep going, the picture still waits.');
+        });
+      }
+      phaseRef.current = 'play';
+      if (phase === 'intro') {
+        setLeaving(true);
+        setTimeout(() => setLeaving(false), 420);
+      }
+      setPhase('play');
+    } catch {
+      say('Could not start. Check your connection.', 'bad');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitGuess = async (text: string) => {
+    setGuessBusy(true);
+    try {
+      const res = await api.guess({ startToken: tokenRef.current, text, layout: game.layout() });
+      setHearts(res.heartsLeft);
+      if (res.result === 'correct') {
+        setCalledAt(res.p);
+        setGuessOpen(false);
+        audio.correct();
+        vibrate(20);
+        game.addFx({ kind: 'confetti', at: { x: 0.5, y: 0.9 }, born: performance.now(), seed: Math.random() * 999 });
+        say(
+          modeRef.current === 'ranked'
+            ? `Called it at ${Math.round(res.p * 100)}%! +${res.points}`
+            : `Yes, ${withArticle(res.answer ?? 'it')}. Now set it free.`,
+          'good',
+        );
+      } else if (res.result === 'close') {
+        audio.close();
+        say('So close. Think bigger.', 'info');
+      } else if (res.result === 'wrong') {
+        audio.wrong();
+        audio.heartLost();
+        vibrate(12);
+        say(res.heartsLeft > 0 ? `Not quite. ${res.heartsLeft} left.` : 'Out of guesses. You can still unwind it.', 'bad');
+        if (res.heartsLeft <= 0) setGuessOpen(false);
+      } else {
+        setGuessOpen(false);
+      }
+    } catch {
+      say('That guess did not reach the server. Try again.', 'bad');
+    } finally {
+      setGuessBusy(false);
+    }
+  };
+
+  const toggleReminder = async (on: boolean) => {
+    audio.tap();
+    setReminder(on);
+    try {
+      const res = await api.setNotifications({ on });
+      setReminder(res.on);
+      say(res.on ? 'Daily reminder on' : 'Daily reminder off', 'info');
+    } catch {
+      setReminder(!on);
+      say('Could not change the reminder', 'bad');
+    }
+  };
+
+  const join = async () => {
+    audio.tap();
+    try {
+      await api.subscribe();
+      setIsMember(true);
+      say(`Joined r/${init.community}`, 'good');
+    } catch {
+      say('Could not join right now', 'bad');
+    }
+  };
+
+  /** Reddit's share sheet with a deep link that carries the challenge. */
+  const challengeFriend = async () => {
+    if (!solve?.score) return;
+    audio.tap();
+    const data: ChallengeData = {
+      type: 'challenge',
+      from: init.user.username ?? 'a friend',
+      score: solve.score.total,
+      calledAtP: solve.score.calledAtP,
+      knotId: knot.id,
+    };
+    const text = `${solve.score.calledAtP !== null ? `I called it at ${Math.round(solve.score.calledAtP * 100)}%` : 'I unwound it'} for ${solve.score.total} points. Can you beat me?`;
+    if (api.isMock) {
+      const url = `${location.origin}${location.pathname}?knot=${knot.number}&challenge=${encodeURIComponent(btoa(JSON.stringify(data)))}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        say('Preview: challenge link copied', 'good');
+      } catch {
+        say('Copy is not available here', 'bad');
+      }
+      return;
+    }
+    try {
+      await showShareSheet({ title: `Unwind No. ${knot.number}`, text, data: JSON.stringify(data) });
+    } catch {
+      say('Could not open sharing', 'bad');
+    }
+  };
+
+  /** Post the spoiler-free result as a comment by the player. */
+  const postShare = async (): Promise<boolean> => {
+    audio.tap();
+    try {
+      if (api.isMock) {
+        await new Promise((r) => setTimeout(r, 300));
+        say('Preview only: on Reddit this posts your comment', 'info');
+      } else {
+        await api.share(knot.id);
+        say('Posted to the comments', 'good');
+      }
+      setShared(true);
+      return true;
+    } catch {
+      say('Could not post right now', 'bad');
+      return false;
+    }
+  };
+
+  const drawState = useCallback((): DrawState => {
+    const ranked = modeRef.current === 'ranked';
+    const playing = phaseRef.current === 'play';
+    if (!ranked || !playing || !audio.ready || songOverRef.current) return { timerFrac: null, timerUrgent: false, beatPhase: 0 };
+    const dur = audio.songDuration() || knot.songSeconds;
+    const left = Math.max(0, dur - audio.songElapsed());
+    return { timerFrac: left / dur, timerUrgent: left < 10, beatPhase: audio.beatPhase() };
+  }, [knot.songSeconds]);
+
+  const patchAnchor = useCallback((): Anchor | null => {
+    const c = document.querySelector<HTMLCanvasElement>('.board canvas');
+    if (!c) return null;
+    const r = c.getBoundingClientRect();
+    const S = r.width;
+    const span = S * 0.88;
+    return { left: r.left + S / 2 - span / 2, top: r.top + S / 2 - span / 2, span };
+  }, []);
+
+  const patchBounds = useCallback((): Bounds => {
+    // The patch roams the board area only, so it never covers the panel.
+    const r = document.querySelector('.board-wrap')?.getBoundingClientRect();
+    if (!r) return { left: 12, top: 60, right: window.innerWidth - 12, bottom: window.innerHeight - 24 };
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  }, []);
+
+  const outlineEdges = useMemo(() => game.edges.filter((_, i) => game.edgeKinds[i] !== 'basting'), [game]);
+
+  const crossingsLabel = useMemo(() => (hud.crossings === 0 ? 'free' : `${hud.crossings}`), [hud.crossings]);
+  const ranked = mode === 'ranked';
+  const canGuess = phase === 'play' && calledAt === null && hearts > 0;
+
+  const showStart = phase === 'intro' || leaving;
+  // The one dot whose move home clears the most crossings: the ghost touch demonstrates it.
+  const demo = useMemo(() => {
+    if (!tutorial || phase !== 'play') return null;
+    const now = game.layout();
+    const base = countCrossings(now, game.edges);
+    let best: { id: number; gain: number } | null = null;
+    now.forEach((_, id) => {
+      if (knot.anchors.includes(id)) return;
+      const moved = now.map((p, i) => (i === id ? tutorial.home[id]! : p));
+      const gain = base - countCrossings(moved, game.edges);
+      if (!best || gain > best.gain) best = { id, gain };
+    });
+    const pick = best as { id: number; gain: number } | null;
+    return pick ? { from: now[pick.id]!, to: tutorial.home[pick.id]! } : null;
+  }, [tutorial, phase, game, knot.anchors]);
+  const coachText = !tutorial
+    ? null
+    : calledAt !== null
+      ? 'Now sew in the last dots to reveal it.'
+      : coach === 0
+        ? 'Drag a dot. It glows brighter as it nears its home.'
+        : coach === 1
+          ? 'Drop it close and it sews in. The picture grows stitch by stitch.'
+          : 'Know what it is? Guess early for more points.';
+  const hint = canGuess && hud.progress >= 0.25;
+
+  return (
+    <>
+      <div className="table" />
+      <div className="grain" />
+      <main className={`stage is-${phase}`}>
+        <header className="topbar">
+          <div className="topbar-left fade-swap" key={phase === 'intro' ? 'brand' : 'knot'}>
+            {tutorial && phase !== 'intro' ? (
+              <div className="knot-no">
+                <small>Tutorial</small>
+                <strong>How to play</strong>
+              </div>
+            ) : makerTest && phase !== 'intro' ? (
+              <div className="knot-no">
+                <small>Testing</small>
+                <strong>Your knot</strong>
+              </div>
+            ) : phase === 'intro' ? (
+              <Lockup size={26} color="var(--accent)" />
+            ) : (
+              <div className="knot-no">
+                <small>{init.source === 'community' ? 'Community' : mode === 'calm' ? 'Calm' : init.isToday ? 'Daily' : shortDate(knot.date)}</small>
+                <strong>{init.source === 'community' ? `u/${knot.creator}` : `No. ${knot.number}`}</strong>
+              </div>
+            )}
+          </div>
+          <div className="topbar-center">
+            {phase === 'play' && (
+              <span key={bump} className={`pill fade-swap ${bump ? 'is-bump' : ''} ${hud.crossings === 0 ? 'is-done' : ''}`} aria-label={`${hud.crossings} crossings left`}>
+                <ThreadIcon /> {crossingsLabel}
+              </span>
+            )}
+          </div>
+          <div className="topbar-right">
+            {phase === 'play' && ranked ? (
+              <span className="hearts fade-swap" aria-label={`${hearts} of 3 guesses left`}>
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className={`heart ${i >= hearts ? 'is-lost' : ''}`}>
+                    <GuessDot size={12} used={i >= hearts} />
+                  </span>
+                ))}
+              </span>
+            ) : null}
+            {makerTest && phase !== 'reveal' && (
+              <button className="btn is-text is-on-bg" onClick={() => (audio.tap(), makerTest.onExit())}>
+                Back
+              </button>
+            )}
+            {tutorial && phase === 'play' && (
+              <button className="btn is-text is-on-bg" onClick={() => (audio.tap(), tutorial.onDone())}>
+                Skip
+              </button>
+            )}
+            {!guided && phase !== 'play' && phase !== 'reveal' && (
+              <button className="icon-btn fade-swap" onClick={() => (audio.swish(), setCalendarOpen(true))} aria-label="Past knots">
+                <CalendarIcon />
+              </button>
+            )}
+            {!guided && phase !== 'play' && phase !== 'reveal' && (
+              <button className="icon-btn fade-swap" onClick={() => (audio.swish(), setBoardOpen(true))} aria-label="Leaderboard">
+                <BoardIcon />
+              </button>
+            )}
+            {phase !== 'reveal' && (
+              <button className="icon-btn" onClick={() => (audio.swish(), setSettingsOpen(true))} aria-label="Settings">
+                <SettingsIcon />
+              </button>
+            )}
+          </div>
+        </header>
+
+        <Board
+          game={game}
+          theme={theme}
+          mood={knot.mood}
+          interactive={phase === 'play'}
+          drawState={drawState}
+          label={`Knot number ${knot.number}: ${hud.crossings} crossings left. Drag the pins so no threads cross.`}
+        >
+        </Board>
+
+        <section className="panel" aria-live="polite">
+          {showStart && tutorial && (
+            <TutorialStart busy={busy} leaving={leaving} onBegin={() => void start('calm')} onSkip={() => (audio.tap(), tutorial.onDone())} />
+          )}
+          {showStart && makerTest && (
+            <div className={`surface start-card ${leaving ? 'is-leaving' : ''}`} role="region" aria-labelledby="mk-test-title">
+              <div className="tut-hello">
+                <Mascot mood="wink" size={96} yarn />
+                <div>
+                  <p className="meta">{makerTest.forMod ? 'Moderator review' : 'Knot maker'}</p>
+                  <h1 className="title" id="mk-test-title">
+                    {makerTest.forMod ? 'Play-test' : 'Test your knot'}
+                  </h1>
+                </div>
+              </div>
+              <p className="body">
+                {makerTest.forMod ? 'Untangle it to check it is fair, readable and fun.' : 'Untangle it once yourself. That proves it can be solved before anyone else plays it.'}
+              </p>
+              <button className="btn is-primary is-wide" disabled={busy} onClick={() => void start('calm')}>
+                Start the test
+              </button>
+            </div>
+          )}
+          {showStart && !guided && (
+            <StartCard
+              init={init}
+              onStart={(m) => void start(m)}
+              busy={busy}
+              leaving={leaving}
+              challenge={challenge}
+              playingNow={playingNow}
+              reminder={reminder}
+              onReminder={(on) => void toggleReminder(on)}
+            />
+          )}
+          {phase === 'reveal' && showAnswer && solve && (
+            <div className="reveal-title">
+              <p className="answer">{withArticle(solve.reveal.answer)}</p>
+            </div>
+          )}
+          {phase === 'result' && solve && tutorial && <TutorialDone answer={withArticle(solve.reveal.answer)} onDone={tutorial.onDone} />}
+          {phase === 'result' && solve && makerTest && (
+            <div className="surface result" role="dialog" aria-labelledby="mk-done">
+              <div className="card-head">
+                <h2 className="title" id="mk-done">
+                  It works!
+                </h2>
+                <Mascot mood="cheer" size={96} yarn />
+              </div>
+              <p className="body">
+                {makerTest.forMod ? `Solved in ${game.moves} moves. Head back to approve or reject it.` : `You untangled your own knot in ${game.moves} moves. It is fair and ready to send.`}
+              </p>
+              <div className="actions is-single">
+                <button className="btn is-primary is-wide" onClick={() => makerTest.onDone(game.moves)}>
+                  {makerTest.forMod ? 'Back to the review' : 'Back to the maker'}
+                </button>
+              </div>
+            </div>
+          )}
+          {phase === 'result' && solve && !guided && (
+            <ResultCard
+              init={init}
+              solve={solve}
+              shared={shared}
+              onShare={() => (audio.swish(), setShareOpen(true))}
+              onBoard={() => (audio.swish(), setBoardOpen(true))}
+              onCalm={() => void start('calm')}
+              challenge={challenge}
+              isMember={isMember}
+              onJoin={() => void join()}
+              onWall={() => (audio.swish(), setWallOpen(true))}
+            />
+          )}
+          {phase === 'play' && !leaving && (
+            <div className="play-controls">
+              {coachText && (!tutorial || tourStep >= TOUR.length) && <CoachLine text={coachText} mood={calledAt !== null ? 'wink' : coach === 0 ? 'idle' : coach === 1 ? 'wow' : 'think'} />}
+              <div className="progress-line" aria-hidden="true">
+                <span>{Math.round(hud.progress * 100)}% unwound</span>
+                <span className="progress-track">
+                  <span className="progress-fill" style={{ width: `${hud.progress * 100}%` }} />
+                </span>
+                {ranked && !songOver && (
+                  <span className="time with-icon">
+                    <ClockIcon size={14} />
+                    {Math.ceil(hud.timeLeft)}s
+                  </span>
+                )}
+              </div>
+              {canGuess ? (
+                <button className={`btn is-primary is-guess ${hint ? 'is-hint' : ''} ${tutorial && coach >= 2 ? 'is-coached' : ''}`} onClick={() => (audio.swish(), setGuessOpen(true))}>
+                  Guess
+                </button>
+              ) : (
+                <p className="hint">{calledAt !== null ? `Called it at ${Math.round(calledAt * 100)}%. Now finish it.` : 'No guesses left. Finish it to see.'}</p>
+              )}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {demo && coach === 0 && !grabbed && tourStep >= TOUR.length && <GhostTouch from={demo.from} to={demo.to} />}
+      {tutorial && phase === 'play' && !leaving && tourStep < TOUR.length && (
+        <Spotlight step={TOUR[tourStep]!} index={tourStep} total={TOUR.length} onNext={() => setTourStep((s) => s + 1)} />
+      )}
+      {patchOn && solve && (
+        <LivingPatch reveal={solve.reveal} edges={outlineEdges} theme={theme} accent={BRAND.ocean} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
+      )}
+      {guessOpen && (
+        <GuessSheet
+          hearts={hearts}
+          progress={hud.progress}
+          ranked={ranked}
+          busy={guessBusy}
+          onSubmit={(t) => void submitGuess(t)}
+          onClose={() => setGuessOpen(false)}
+        />
+      )}
+      {shareOpen && solve?.score && (
+        <ShareSheet init={init} score={solve.score} isMock={api.isMock} onPost={postShare} onChallenge={() => void challengeFriend()} onClose={() => setShareOpen(false)} say={say} />
+      )}
+      {boardOpen && <LeaderboardSheet api={api} init={init} onClose={() => setBoardOpen(false)} />}
+      {calendarOpen && (
+        <CalendarSheet
+          api={api}
+          current={knot.date}
+          busy={opening}
+          onClose={() => setCalendarOpen(false)}
+          onPickCommunity={(knotId) => {
+            if (!onOpenCommunity) return;
+            audio.tap();
+            setOpening(true);
+            void onOpenCommunity(knotId).then((ok) => {
+              if (!ok) {
+                setOpening(false);
+                say('Could not open that knot', 'bad');
+              }
+            });
+          }}
+          onPick={(date) => {
+            audio.tap();
+            setOpening(true);
+            void onOpenDay(date).then((ok) => {
+              // On success this screen is replaced; on failure stay here and say so.
+              if (!ok) {
+                setOpening(false);
+                say('Could not open that knot', 'bad');
+              }
+            });
+          }}
+        />
+      )}
+      {wallOpen && <WallSheet api={api} knotId={knot.id} onClose={() => setWallOpen(false)} />}
+      {settingsOpen && (
+        <SettingsSheet
+          onClose={() => setSettingsOpen(false)}
+          onChange={(p) => {
+            audio.tap();
+            audio.setMusicOn(p.music);
+            game.setReducedMotion(prefersReducedMotion());
+          }}
+          onModerate={
+            guided || !onModerate || !init.user.isMod
+              ? undefined
+              : () => {
+                  setSettingsOpen(false);
+                  onModerate();
+                }
+          }
+          onMake={
+            guided || !onMake || !init.user.canMake
+              ? undefined
+              : () => {
+                  setSettingsOpen(false);
+                  onMake();
+                }
+          }
+          onTutorial={
+            guided || !onTutorial
+              ? undefined
+              : () => {
+                  setSettingsOpen(false);
+                  onTutorial();
+                }
+          }
+        />
+      )}
+      <Toast toast={toast} />
+    </>
+  );
+};

@@ -7,7 +7,7 @@ This file is the single source of truth for the project. Any new session, teamma
 ## 0. Rules (read first, always follow)
 
 1. Do not use long em dashes or en dashes anywhere (code, comments, UI copy, docs, commit messages, Devpost text). Use a plain hyphen, a comma, a colon, or rewrite the sentence.
-2. Do not use emojis anywhere (code, UI, docs, commits, Devpost text, share cards). Use drawn icons or plain text instead.
+2. Do not use emojis anywhere (code, UI, docs, commits, Devpost text, share cards). This includes emoji-looking icons: no glossy hearts, stars, sparkles or faces drawn as SVG. Use plain geometric marks (dots, lines, rings) or text.
 3. All commits and pushes are made only from a team member's own personal GitHub account. No commit may list Claude or any other AI agent as author, co-author, or contributor. No `Co-Authored-By` trailers for AI tools. No bot accounts.
 4. Do not mention AI tools or coding assistants anywhere in the repo, the app, the README, the Devpost story, or the video.
 5. This file is the project memory. At the end of every working session, add an entry to the Progress Log (section 17) and tick the finished checkboxes. If you change a design decision, record it in the Decision Log (section 16).
@@ -37,8 +37,10 @@ This file is the single source of truth for the project. Any new session, teamma
 | Field | Value |
 |---|---|
 | Name | UNWIND |
-| Tagline | Untangle today's knot, and hear it turn into a song. |
-| One-liner | A daily puzzle on Reddit: drag the dots until no strings cross, guess the hidden picture as early as you dare, and watch the knot snap into a drawing made by a fellow redditor while its strings play the day's melody. |
+| Tagline (LOCKED) | Every knot hides a little wonder. |
+| Elevator pitch (LOCKED) | Can you see what's hiding in the tangle? UNWIND turns tangled strings into a picture puzzle. Move the dots, clear the crossings, and discover what's hidden underneath. |
+| One-liner (for README and Devpost intro) | A daily puzzle on Reddit: drag the dots until no strings cross, guess the hidden picture as early as you dare, and watch the knot stitch itself into a drawing made by a fellow redditor while its strings play the day's melody. |
+| Visual style (LOCKED) | Textile and yarn craft: yarn threads, pin heads, linen and denim fabric, embroidery reveal (section 5) |
 | Hackathon | Reddit's Game of the Day Hackathon 2026, https://redditgameofday2026.devpost.com/ |
 | Target prize | Best Daily Game, 1st place ($15,000). Nothing less. |
 | Deadline | Tue 8 Dec 2026, 6:00 pm PT = Wed 9 Dec 2026, 02:00 UTC = Wed 9 Dec 2026, 08:00 Bangladesh time |
@@ -113,6 +115,7 @@ Every day there is one knot: a tangle of glowing dots joined by strings. Drag do
 - A knot is a graph: N dots (nodes) and M strings (straight segments between dots). N is 8 to 30 for daily knots (target 14 to 24). The home layout (the drawing) has zero crossings.
 - Crossing: two strings that do not share a dot and whose segments intersect. Strings sharing a dot never count.
 - Untangle progress p = 1 - (current crossings / starting crossings), clamped to 0..1, shown as a percentage. This is the number in "Called it at 31%".
+- **For guess scoring (revised 2026-12-05):** use `max(crossing progress, share of pins settled home)`, computed on the server. Crossing progress alone can be gamed: untangle the region that shows the picture, re-tangle elsewhere to push crossings back up, then guess "early" for full points. The mock in `src/client/net/mock.ts` already does this.
 - A move = one drag that ends with the dot at least 8 px (in board units) from where it started.
 - A dot is free when none of its strings are crossed.
 - Solved = zero crossings.
@@ -123,6 +126,28 @@ Every day there is one knot: a tangle of glowing dots joined by strings. Drag do
 - The player can still grab any dot, including a drifting one. Grabbing cancels the drift for that dot until it is released and free again.
 - Strings of settled dots (within 2% of home) thicken slightly and take on the knot's ink colour. This is the visible "picture forming" cue.
 - Home positions are not sent to the client up front (anti-cheat, section 7.8). The server returns home coordinates for dots as they become free.
+
+### 4.5b How the picture reveals itself (REVISED 2026-12-05, replaces the "free pins drift home" idea as the main reveal)
+Problem found in playtest: an untangle puzzle has many valid solutions, so "no crossings" never forced the knot into the drawing and guessing was nearly impossible. Four layers now make the picture emerge through each move:
+1. **Anchor pins.** 1 to 3 pins start sewn at their true place (cross-stitch mark, cannot be grabbed). They fix scale, position and orientation. Tapping one shows a hint toast. Knot data: `anchors: number[]`. Pick pins far apart at the drawing's extremes (for the whale: nose and tail tip).
+2. **The fabric remembers (imprint).** A blurred silhouette of the drawing's filled regions appears at its true position and sharpens in 5 levels. The server sends only the earned level, with polygons simplified (Visvalingam) more at low levels, so the picture cannot be read early. Reveal metric = max(crossings cleared, pins placed home x 1.35). Level thresholds 3, 14, 28, 44, 60 percent. Type: `Imprint` in `src/shared/api.ts`.
+3. **Pins click into place.** When a pin rests within 0.08 of its true place, the server returns its home and the client snaps it in (coral ring, chime, haptic). It always snaps: the drawing's layout has no crossings, so its true place is never wrong. Placing pins home is therefore also untangling, and progress snowballs (flow).
+4. **Outline vs basting threads.** `edgeKinds` marks each thread. Outline threads are the picture and become ink stitches. Basting threads are structure (they add difficulty); they are thinner and lighter in play, faint tacking when settled, and pulled out at the reveal. The living patch only shows outline threads.
+Progress shown in the HUD and used for guess scoring = max(crossings cleared, share of movable pins placed home).
+
+Rules for knot authors (editor and seed knots): an iconic silhouette with at least one filled region; outline threads trace the picture; basting threads only inside regions; the editor auto-picks anchors (the two pins farthest apart) and lets the author mark threads as outline or basting.
+
+### 4.5c Find each thread's home (REVISED 2026-12-06, replaces the silhouette imprint in 4.5b)
+Why: the silhouette gave the picture away too early, and a knot could be untangled into any crossing-free layout that did not look like the drawing.
+- Every pin has one true home. There is no silhouette; the picture appears only as pins are sewn in (an edge whose two pins are both home becomes the stitched outline).
+- Warmth: the first time a pin is picked up, the client asks `POST /api/attempt/peek { startToken, id }` for its home. While dragging, a halo around the pin grows and brightens as it nears home and the harp note slides into tune; very close it pulses and chimes.
+- Lock: a pin dropped within LOCK = 0.075 of home is pulled in and sewn; sewn pins never move again. The knot is solved when every pin is sewn, so the finished picture always matches the drawing.
+- Rescue: after 3 drops of the same pin without sewing it, its target ring flashes for about 2 seconds (stops players getting stuck and quitting).
+- Cascade: a pin whose neighbours are all sewn glides home by itself (keeps the ending flowing).
+- The scrambler never starts a movable pin within 0.14 of its home (it would sew itself in before the player touches it).
+- Scoring progress p = max(share of movable pins sewn, 0.5 x share of movable pins peeked). Peeking every home to read the picture early never earns an early-guess bonus.
+- Server (Ahnaf): `move-batch` returns in `homes` the pins within LOCK of home plus cascades (repeat until stable); `imprint` is always null; record peeks per attempt; reject a solve unless every pin is within LOCK of home. Reference behaviour: `src/client/net/mock.ts`.
+- Psychology: clear goal and instant feedback (warmth), real skill and risk (guess before the picture is complete), competence (satisfying lock), rescue for strugglers, and a smooth ending (cascade) because people remember the end of an experience most.
 
 ### 4.6 Scoring (ranked only, max 1000)
 | Part | Formula | Max |
@@ -173,6 +198,12 @@ Every day there is one knot: a tangle of glowing dots joined by strings. Drag do
 - Publish creates a new custom post authored by the user (`submitCustomPost` with `runAs: 'USER'`). Its splash shows the tangled silhouette and "tied by u/name".
 - Each community knot has its own leaderboard. Highly upvoted community knots enter the Daily queue (section 7.5). Creators see "solved by 312 redditors" on their knot.
 
+### 4.12b Polish step in the knot maker (added 2026-12-06)
+Makers draw and say what it is; they never type other answers or near misses. After naming, the Polish step tidies the drawing (animated before and after) and fills both word lists.
+- Server (Ahnaf): `POST /api/maker/refine`. Optional model call: Devvit allows only OpenAI (`api.openai.com`) and Gemini (`generativelanguage.googleapis.com`); add the domain under `permissions.http.domains` in devvit.json (admin review, 1 to 2 business days) and store the API key as a secret setting. Ask the model for JSON: the same number of dots in the same order (moved so the drawing better resembles the named object), 3 to 8 other answers, 3 to 6 near misses. Pass the dots through `acceptPolish` (same dots, inside the circle, no crossing, small moves only); on any failure or timeout use `tidyDrawing` and `suggestWords` from `src/shared/maker.ts`. Profanity-filter the words.
+- The built-in path (centre and fill, mirror symmetry, straighten near-level threads, curated word bank) already works in the preview and is the fallback if the model domain is not approved in time.
+- Disclosure: if a model is used, say so honestly in the Devpost "built with" section (team decision pending).
+
 ### 4.13 Daily content pipeline
 Order of priority for each new day:
 1. A pinned hand-made knot from the seed set, if one is scheduled for that date.
@@ -220,51 +251,73 @@ Share comment format (no emojis): `Unwind #42 | called it at 31% | birdie | perf
 
 ## 5. Art direction (owner: Shawki)
 
-### 5.1 Identity
-- Mood: a quiet evening ritual. Soft dusk light, warm string glow, ink on paper for the reveal. Inspired by the calm, tactile feel of cue-based rhythm games, without copying any game's art.
-- Not Reddit-themed. No Snoo, no orange-red brand look.
+### 5.1 Identity (LOCKED 2026-12-05: textile and yarn craft, modern chrome, no wooden hoop: the board is a frameless circular fabric disc)
+- Style: handmade textile craft. Strings are soft yarn threads, dots are sewing pins with round heads (or buttons), the board is woven fabric, and the hidden picture is revealed as embroidery stitching itself in.
+- Why: the theme (knots, unwinding) becomes the art; fabric and wool read as calm and cozy; it looks handmade, the opposite of the generic glowing look judges associate with AI-made games; it stays 2D, so it is fast on phones.
+- Mood: a quiet, cozy ritual. Soft natural light on fabric by day, deep indigo denim by night. Calm, tactile, never loud.
+- Not Reddit-themed. No Snoo, no orange-red brand look. Not neon, not pixel art, not 3D.
+- Reference feelings (do not copy any art): the warmth of a sewing basket, a cross-stitch hoop, a knitted scarf.
 
-### 5.2 Palette (tokens, final values set in `src/client/theme/tokens.ts`)
-| Token | Dark theme | Light theme | Use |
+### 5.2 Materials
+- Board: woven fabric texture (cream linen in light theme, indigo denim in dark theme), seamless tile, subtle, with a soft vignette as if lit by a lamp. Optional embroidery hoop frame around the board on the splash and reveal.
+- Thread (free string): a rope sprite with a fine twisted-fibre texture, soft drop shadow on the fabric (threads sit slightly above the cloth), slight slack.
+- Thread (crossed string): the same thread looks tense and frayed, tinted warm red, with a dashed stitch pattern for colour-blind readability, and a faint tremble.
+- Settled thread: as both ends reach home, the thread becomes a neat running stitch line (dashed, sewn into the fabric), which is the "picture forming" cue.
+- Dot: a sewing pin head (glossy round bead with a highlight) seen from above. Grabbing lifts it (bigger shadow, slight scale up). Settled pins sink flush.
+- Reveal fill: satin-stitch embroidery fills (directional stitch texture) in the mood's thread colours.
+- UI surfaces: felt and paper labels, stitched borders on cards, buttons like fabric tags with a stitched outline. Keep them clean and legible, texture stays subtle.
+
+### 5.3 Palette (LOCKED 2026-12-05: four brand colours, see `BRAND` and `SCENES` in `src/client/theme/tokens.ts`)
+
+**Ink #1B2238, Teal #1F8A8A, Coral #F25A3C, Cream #FFF4E4.** Everything on screen uses one of these or a tint or shade of one. Light theme: teal backdrop, cream disc, coral actions. Dark theme: ink backdrop, ink disc, coral actions. The mood text below is superseded for colour.
+
+
+The off-white look was too flat. Each mood now sets a full colourful scene: a gingham tablecloth gradient behind the hoop, a pastel-tinted fabric, a box of 6 vivid floss colours and 4 pin colours. **Free threads show their floss colour; crossed threads are dull grey and dashed, with a small fibre knot at each crossing point.** Colour literally returns to the knot as you unwind it. The table below is the original structural palette, still used for cards and text.
+
+| Token | Dark theme (indigo denim) | Light theme (cream linen) | Use |
 |---|---|---|---|
-| bg-deep | #0E1220 | #F4EFE6 | Background base |
-| bg-glow | #1B2340 | #FFF8EC | Vignette and radial glow |
-| string-free | per mood | per mood | Untangled strings |
-| string-crossed | #FF6B5A | #D9472F | Crossed strings (plus dashed pattern) |
-| dot | #F5E9D3 | #2A2F45 | Dots |
-| ink | #F5E9D3 | #1E2233 | Reveal line art |
-| text-primary | #F2EDE4 | #1E2233 | Text |
-| accent | #FFC86B | #C77A1A | Highlights, lanterns |
+| bg-fabric | #1E2A44 | #EFE6D6 | Fabric base colour under the texture |
+| bg-shade | #141C30 | #E2D6C1 | Vignette and shadow tint |
+| thread-free | per mood | per mood | Free threads |
+| thread-crossed | #E8735F | #C4472F | Crossed threads (plus dashed stitch) |
+| pin-head | #F3E7D3 | #3A3F55 | Pin heads |
+| stitch | #F3E7D3 | #2B2F42 | Settled running stitches and reveal outline |
+| text-primary | #F3EDE3 | #2A2622 | Text |
+| text-muted | #B9B2A6 | #6E655A | Secondary text (must pass AA on its surface) |
+| accent | #F0B95B | #B4691A | Highlights, lanterns, primary button |
+| felt-card | #26324F | #F8F2E7 | Cards and panels |
 
-Moods (one per knot, sets string colour, background tint, and musical key):
-| Mood | String colour | Key and feel |
+Moods (one per knot, sets thread colours, a lighting tint, and the musical key):
+| Mood | Thread colours | Key and feel |
 |---|---|---|
-| dawn | soft gold | C major, warm and bright |
-| rain | pale blue | F Lydian, soft and floating |
-| night | lavender | A minor, slow and gentle |
-| ember | warm coral | D Dorian, cosy |
-| tide | sea green | G Mixolydian, rolling |
+| dawn | honey gold, peach | C major, warm and bright |
+| rain | pale blue, slate | F Lydian, soft and floating |
+| night | lavender, silver | A minor, slow and gentle |
+| ember | coral, rust | D Dorian, cosy |
+| tide | sea green, teal | G Mixolydian, rolling |
 
-### 5.3 Typography
-- Display: a rounded humanist font with character (candidates: Fraunces for numbers and titles, or Recoleta-like free alternative). Body: Inter or Nunito. Final choice must be OFL licensed and self-hosted. Record in `ASSETS.md`.
+### 5.4 Typography and brand (LOCKED 2026-12-05)
+- Display: **Fredoka** (rounded, chunky, soft like yarn) for the wordmark, titles and numbers. Body: **Nunito**. Both OFL, self-hosted via Fontsource, recorded in `ASSETS.md`.
+- Wordmark: lowercase `unwind` in Fredoka, the dot of the i is a glossy pin head.
+- Brand mark: a single thread tied in one soft loop that runs out straight to a pin (`src/client/ui/Brand.tsx`). The idea in one glyph: a tangle becoming a line.
 - Numbers use tabular figures.
 
-### 5.4 Motion principles
-- Everything eases. No linear tweens. Standard curves: `easeOutCubic` for UI, a spring (stiffness 170, damping 20) for dots, `easeInOutSine` for drift.
-- Dot grab: squash to 1.25 scale with a soft glow ring. Release: overshoot settle.
-- Strings: rendered as verlet ropes with slight slack. Crossed strings jitter subtly. As a string frees, it tightens over 300 ms.
-- Ambient life: slow parallax dust particles, a breathing vignette (8 s cycle).
+### 5.5 Motion principles
+- Everything eases. No linear tweens. Standard curves: `easeOutCubic` for UI, a spring (stiffness 170, damping 20) for pins, `easeInOutSine` for drift.
+- Pin grab: lifts (scale 1.2, larger soft shadow). Release: drops with a small bounce and a faint fabric dimple.
+- Threads: verlet ropes with slight slack and gentle sway. Crossed threads tremble and look taut. As a thread frees, it relaxes, then straightens over 300 ms.
+- Ambient life: a few drifting lint or dust motes in the lamp light, a slow light breathing on the fabric (8 s cycle).
 - Target 60 fps on mid-range Android phones. Hard budget: 6 ms per frame for game logic and render.
 
-### 5.5 Reveal choreography (about 4 seconds, the wow moment)
+### 5.6 Reveal choreography (about 4 seconds, the wow moment)
 1. 0.0 s: last crossing clears. Time slows (the music swells).
-2. 0.2 s: all dots glide to home with a staggered spring (center out).
-3. 1.2 s: strings straighten and redraw as ink lines with a brush-stroke wipe.
-4. 2.0 s: colour floods the drawing in soft watercolour fills (procedural, region-based).
-5. 2.8 s: the answer word writes in, and "tied by u/name" fades in beneath.
-6. 3.4 s: lanterns burst upward. The result card slides up.
+2. 0.2 s: all pins glide home with a staggered spring (center out).
+3. 1.2 s: threads pull taut and turn into a running-stitch outline, stitch by stitch, as if sewn by an invisible needle.
+4. 2.0 s: satin-stitch embroidery fills the shapes in the mood's thread colours, region by region.
+5. 2.8 s: the answer word stitches itself in below, and "tied by u/name" appears like a sewn label.
+6. 3.4 s: lanterns (small floating paper lanterns) rise. The result card slides up like a fabric tag.
 
-### 5.6 Screens to design
+### 5.7 Screens to design
 Inline splash, expanded Daily board, Guess sheet, Reveal, Result card, Streak sky, Wrong-guess wall, Crowd stats panel, Community knots browser, Tie a Knot editor, Tutorial, Settings (sound, contrast, reduced motion), Logged-out state, Error and offline state.
 
 ---
@@ -315,7 +368,7 @@ Dot grab, dot release, string free (per pitch), crossing created, guess open, gu
 | Language | TypeScript everywhere, strict mode | Shared types between client and server |
 | Build | Vite (from the official Devvit Web template) | Fast, template default |
 | Client UI shell | React (template default) with CSS modules | Screens, sheets, cards |
-| Game renderer | PixiJS v8 (WebGL) with a bloom filter, Canvas 2D fallback | Top-quality glow, 60 fps |
+| Game renderer | Canvas 2D, hand-drawn at runtime (decided 2026-12-05) | Tiny bundle, no WebGL quirks in Reddit webviews, plenty fast for about 30 threads and 25 pins |
 | Audio | Custom Web Audio engine (no Tone.js, keeps bundle small) | Control and size |
 | Server | Devvit Web server (template default, Express or Hono) | Required |
 | Storage | Devvit Redis (strings, hashes, sorted sets) | Leaderboards, state |
@@ -433,26 +486,54 @@ Also a moderator menu action "Post today's knot now" for manual recovery.
 |---|---|---|
 | `GET /api/init` | none | user (username, streak, tutorialDone, settings), today's knot public data (scrambled, edges, mood, creator, number, par, bpm, seed), attempt state if any, tomorrow teaser |
 | `POST /api/attempt/start` | `{ knotId, mode }` | `{ startToken, serverTime }` |
-| `POST /api/attempt/move-batch` | `{ startToken, layout, movesSoFar }` | `{ crossings, p, homes: {id,x,y}[] }` |
+| `POST /api/attempt/move-batch` | `{ startToken, layout, movesSoFar }` | `{ crossings, p, homes: {id,x,y}[] }` (homes = sewn pins and cascades, see 4.5c) |
+| `POST /api/attempt/peek` | `{ startToken, id }` | `{ id, x, y }` (records the peek for scoring, see 4.5c) |
 | `POST /api/guess` | `{ startToken, text, layout }` | `{ result: 'correct' or 'wrong' or 'close', p, points?, heartsLeft, answer? }` |
 | `POST /api/attempt/solve` | `{ startToken, layout, moveLog, releaseBeatOffsetMs }` | `{ score breakdown, rank, percentile, answer, home, streak, sky }` |
 | `GET /api/stats/:knotId` | none | crowd stats, histogram, heat grid, solve count |
-| `GET /api/wall/:knotId` | none | top wrong guesses (only after the user finished) |
-| `POST /api/wall/vote` | `{ knotId, guess }` | ok |
+| `GET /api/wall/:knotId` | none | `WallResponse` (only after the user finished); `SolveResponse` also carries `topWrongGuess`, `guessHistogram`, and init `tomorrow.silhouette` |
+| `POST /api/wall/vote` | `{ knotId, guess }` | `WallResponse` (one vote per user per day) |
 | `POST /api/share` | `{ knotId }` | posts the spoiler-free comment as the user |
 | `GET /api/leaderboard/:knotId` | none | top 50 plus the user's rank |
+| `POST /api/challenge/accept` | `{ from }` | `FriendResponse`; makes the two players friends both ways |
+| `POST /api/notifications` | `{ on }` | `{ on }`; calls `notifications.optInCurrentUser()` or `optOutCurrentUser()` |
+| `POST /api/subscribe` | `{}` | `{ member }`; calls `reddit.subscribeToCurrentSubreddit()` |
+| `POST /api/presence` | `{ knotId }` | `PresenceMessage`; heartbeat, counts players seen in the last 60 s, broadcasts on `presence_{knotId}` |
+| `GET /api/archive` | none | `ArchiveResponse`: every published day up to today (date, knotId, number, creator, accent, status, score, and a constellation for solved days) plus the streak. Never the answer for unsolved days |
+| `GET /api/init?date=YYYY-MM-DD` | none | `InitResponse` for that day's knot with `isToday: false`; future dates rejected |
+| `POST /api/maker/submit` | `{ draft, selfSolveMoves }` | `{ id, status: 'pending', queuePosition }`; approved makers only; re-run `validateDraft` and `buildKnot` from `src/shared/maker.ts`; queue for mods |
+| `POST /api/maker/refine` | `{ answer, home, edges }` | `{ home, aliases, close, source }`: polish the drawing and fill the answer words (see 4.12b) |
+| `GET /api/mod/queue` | none | `ModQueueResponse` (mods only) |
+| `POST /api/mod/decide` | `{ id, action, answer?, aliases?, close?, reason? }` | `ModDecisionResponse`; approve builds the knot, posts it as a community knot, notifies the maker (mods only) |
+| `GET/POST /api/mod/makers` | `{ username, add }` | `MakersResponse` (mods only); sets who has `user.canMake` |
 | `GET /api/sky` | none | the user's constellations |
 | `POST /api/editor/validate` | `{ home, edges }` | errors or ok with startCrossings and par estimate |
 | `POST /api/editor/publish` | `{ knot fields, selfSolveProof }` | creates the community post as the user, returns post URL |
-| `GET /api/community` | `?sort=top or new` | community knot list |
+| `GET /api/community` | `?sort=top or new` | `CommunityResponse` (knotId, creator, solvers, upvotes, status, postedAt, silhouette; never the answer) |
+| `GET /api/init?knotId=...` | none | `InitResponse` for a community knot with `source: 'community'` |
 
 ### 7.10 Realtime
 - Channel per knot: `knot_{knotId}` (no colon characters allowed in channel names).
 - Server sends `{ type: 'solve', count }` on each solve, and `{ type: 'stats', avgGuessP }` every refresh.
 - Client throttles lantern spawns to 3 per second.
 
+### 7.10b Invites, reminders, community (approved 2026-12-05)
+- Challenge a friend: the client calls `showShareSheet({ title, text, data })` with `ChallengeData` (under 1024 chars). The recipient's client reads it with `getShareData()`, validates it (untrusted), shows "u/x challenged you, beat N" and a head-to-head line on the result. On start the client calls `/api/challenge/accept`.
+- Share preview image: when the scheduler creates the daily post, upload a spoiler-free tangle image with `media.upload` and pass `shareImageUrl` to `reddit.submitCustomPost`. Must be on i.redd.it and only works on a public subreddit.
+- Logged-out visitors: `/api/init` returns `user.username: null`; they play untimed only, nothing is saved, and the start card asks them to sign in to save a score.
+- Daily reminder: opt-in switch on the start card. Scheduler sends one push a day ("Knot No. N is ready") to `listOptedInUsers()`, plus at most one "u/x beat your score" for friends. Limit is 2 per user per day; every wording must be approved by Devvit admins first (submit early, it is a beta).
+- Join: `user.isMember` in init; result card shows "Join r/... for tomorrow's knot" until joined.
+- Streak flair: on solve, if the streak reaches 3, 7 or 30, call `reddit.setUserFlair` and return `newFlair` in `SolveResponse` (shown on the result card).
+- Live presence: `playingNow` in init, then the heartbeat plus realtime channel above.
+- Leaderboard avatars: fill `LeaderEntry.avatarUrl` from `reddit.getSnoovatarUrl(username)` (undefined becomes null; the client falls back to initials). Check that the webview allows loading the avatar image domain.
+
+### 7.10c Calendar of past knots (approved 2026-12-05)
+- Calendar icon in the top bar before starting and after finishing (hidden during play). Month grid: solved days filled with that knot's colour, started days ringed, unplayed days plain, today outlined. Tap a day for its number, date, creator and your status, then Play or Replay. The knot loads in place, with its own theme and music.
+- Rules: past knots can be played timed or untimed and go on that knot's own leaderboard, but never change the streak, flair or daily reminders. Challenges from shared links apply to today's knot only.
+- Server: knots by date in Redis (`knot:by-date:{YYYY-MM-DD}`), attempts keyed by knot id so status per day is a lookup.
+
 ### 7.11 Permissions in `devvit.json`
-Redis, scheduler, realtime, Reddit API (submit posts and comments, flair), user actions (`SUBMIT_COMMENT`, submit post as user). Request only what is needed.
+Redis, scheduler, realtime, notifications, media, Reddit API (submit posts and comments, flair), user actions (`SUBMIT_COMMENT`, `SUBSCRIBE_TO_SUBREDDIT`, submit post as user). Request only what is needed.
 
 ### 7.12 Settings (subreddit, for mods)
 Enable flair milestones (default on), enable wrong-guess wall (default on), daily post time offset (default 00:00 UTC), allow community knots into the Daily queue (default on).
@@ -505,10 +586,10 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 
 ### T0 Setup
 **M1 Shawki**
-- [ ] Create the public GitHub repo from the Devvit Web template (React), add all members as collaborators
-- [ ] Set up the folder structure in section 7.2, lint and format config, TypeScript strict
-- [ ] Choose and self-host fonts, create `ASSETS.md`
-- [ ] Create theme tokens and mood definitions (section 5.2)
+- [x] Create the public GitHub repo from the Devvit Web template (React) (collaborators still to add)
+- [x] Set up the folder structure in section 7.2, lint and format config, TypeScript strict
+- [x] Choose and self-host fonts, create `ASSETS.md`
+- [x] Create theme tokens and mood definitions (section 5.2)
 
 **M2 Ashfaq**
 - [ ] Create the test subreddit (public), install the app, configure flair and rules
@@ -523,12 +604,13 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 
 ### T1 Core playable
 **M1 Shawki**
-- [ ] Pixi scene: board, dots, strings rendered from a knot fixture, responsive to viewport
-- [ ] Input: drag with pointer events, touch and mouse, dot enlarge under finger, pinch-zoom and pan
-- [ ] Live crossing visuals using the shared crossing counter (crossed strings red and dashed, free strings mood colour)
-- [ ] Emergence drift animation driven by `homes` from move-batch (with validation from shared geometry)
-- [ ] Basic reveal (dots to home, strings to ink) and a placeholder-free solved state
-- [ ] Audio engine v1: AudioContext unlock, harp pluck bank, pluck on drag, detune on crossed strings
+- [x] Board scene (Canvas 2D): hoop, fabric, threads, pins rendered from a knot fixture, responsive to viewport
+- [x] Input: drag with pointer events, touch and mouse, pin lifts under finger
+- [x] Pinch-zoom and two-finger pan on phones (1x to 2.5x, one-finger pan while zoomed, double-tap reset, Ctrl+wheel on desktop, resets at the reveal)
+- [x] Live crossing visuals using the shared crossing counter (crossed threads dull and dashed with knot markers, free threads vivid)
+- [x] Emergence drift animation driven by `homes` from move-batch (with validation from shared geometry)
+- [x] Reveal: pins glide home and pop away, satin-stitch fill, answer and sewn label, lanterns
+- [x] Audio engine v1: AudioContext unlock, Karplus-Strong harp bank, pluck on drag, detune on crossed strings
 
 **M2 Ashfaq**
 - [ ] Integrate client with mock server, then with real server as endpoints land
@@ -543,11 +625,11 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 
 ### T2 Daily loop end to end
 **M1 Shawki**
-- [ ] Splash screen (inline): silhouette, date, number, creator, streak, Play button that opens expanded mode
-- [ ] Guess sheet UI with keyboard, hearts, correct, wrong, and near-miss feedback
-- [ ] Song timer UI (a thin glowing arc, not a number countdown) and the last 10 seconds pulse
-- [ ] Result card v1 with score breakdown and buttons
-- [ ] Tutorial flow (section 4.14)
+- [x] Splash screen (inline): tangle, date, number, creator, streak, Play button that opens expanded mode
+- [x] Guess sheet UI with keyboard, hearts, correct, wrong, and near-miss feedback
+- [x] Song timer UI (a thread around the hoop) and the last 10 seconds pulse
+- [x] Result card v1 with score breakdown and buttons
+- [x] Tutorial flow (section 4.14): Purl introduces herself as the guide, a spotlight tour of the knot, crossings, progress, Guess and Settings, then the house knot with ghost touch and coach lines; closing card; skippable, shown once
 
 **M2 Ashfaq**
 - [ ] End-to-end test: start, move, guess, solve, result, on a phone and desktop
@@ -565,14 +647,14 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 
 ### T3 Top-tier visuals and audio
 **M1 Shawki**
-- [ ] Full art pass on every screen in both themes, five moods
-- [ ] Verlet rope strings with slack and tightening
-- [ ] Bloom, vignette breathing, dust particles, dot squash and glow
-- [ ] Reveal choreography exactly as section 5.5, including watercolour fills
-- [ ] Song generator (seeded 4-phrase melody per mood) and beat grid
-- [ ] Pad that fills with chord tones as progress rises, reverb, master limiter
-- [ ] Full sound effects list (section 6.5)
-- [ ] Reduced-motion and high-contrast variants
+- [x] Full art pass on every screen, five knots with their own palettes (light only: dark mode dropped)
+- [x] Rope threads: each thread middle is a damped verlet mass, so threads lag, swing and settle behind a moving pin; free threads hang slack, crossed threads pull taut and tremble (off under reduced motion)
+- [x] Ambient life: breathing lamp light on the fabric (8 s), drifting dust motes, pin squash on drop, glow when a pin is sewn
+- [x] Reveal choreography (section 5.6): pins home, stitch-in outline, satin fill with needle glint, living 3D patch (replaces lanterns and watercolour)
+- [x] Song generator (seeded melody per mood) and beat grid
+- [x] Pad that fills with chord tones as progress rises, reverb, master limiter
+- [x] Full sound effects list (section 6.5): added sheet swish, heart lost, score tick, streak milestone, Purl boop (lantern dropped; editor sounds wait for the knot maker)
+- [x] Reduced-motion variant: Settings sheet (Music, Reduce motion, Replay how to play), saved on the device. High contrast dropped (Shawki, 2026-12-06)
 
 **M2 Ashfaq**
 - [ ] Polish review: list every rough edge (spacing, timing, sound balance) with screenshots
@@ -586,14 +668,27 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 
 ### T4 Community and crowd
 **M1 Shawki**
-- [ ] Lanterns rising live from realtime events, with throttling
-- [ ] Crowd panel: average guess point, "you beat X%", histogram
-- [ ] Heatmap time-lapse replay
-- [ ] Wrong-guess wall with one vote per day
-- [ ] Streak sky screen with constellations and milestones
-- [ ] Tie a Knot editor UI (place, tie, undo, snap, mirror, mood, answer and aliases, self-solve test, publish)
-- [ ] Community knots browser
-- [ ] Share button and tomorrow teaser
+- [x] Dropped: lanterns (replaced by the live player count)
+- [x] Crowd panel: "See details" holds the points breakdown and a chart of when Reddit called it (your band highlighted, average marked)
+- [x] Heatmap time-lapse replay: looping 6 s crowd heat disc in result details (aggregated; `SolveResponse.crowdHeat`)
+- [x] Wrong-guess wall with one upvote per day, your own guesses tagged, teaser on the result card
+- [x] Streak sky: "Your sky" tab in the calendar sheet with streak, this week, and a twinkling constellation per solved knot (weekly freeze and milestones are server work)
+- [x] Knot maker for approved members (`user.canMake`): Purl-guided studio. Draw (tap to place dots, drag to tie threads, crossing and too-short threads refused with a shake, undo, clear), Details (answer, other answers, near misses, music mood, motion), Test (solve your own knot in the real game), Send (moderator queue). Structure threads, anchors and reveal regions are generated by `src/shared/maker.ts`
+- [x] Moderator tools (`user.isMod`, from Settings): knot queue with drawing, maker and self-solve moves; play-test, edit answer and word lists, approve or reject with a reason; makers list with add and remove
+- [x] Community knots browser: Community tab in the calendar sheet (Top and New), maker, solves and upvotes per knot, blurred silhouette only, Play or Replay loads it in place
+- [x] Share sheet (spoiler-free card, post as comment, copy result and link)
+- [x] Tomorrow teaser: blurred silhouette of tomorrow's knot, its creator and the countdown
+
+**M1 Shawki, added during the build (done)**
+- [x] Opening scene on every visit (brand mark, wordmark, tagline), tap unlocks audio
+- [x] Lo-fi music bed in the knot's key and tempo, thins in play, ducks for the finale
+- [x] Leaderboards: Everyone, Community, Friends; Today and All time; Reddit avatars; aligned scores
+- [x] Line icon set (no emojis); buttons never wrap
+- [x] Challenge a friend (share sheet deep link, head-to-head result), logged-out play, daily reminder switch, Join button, streak flair note, live player count
+- [x] Calendar of past knots
+- [x] Purl, the mascot: simple animated SVG yarn creature (oval head, yarn antenna with pom-pom, scarf in the knot's colour), seven moods; in the tutorial coach bubble and on the start, tutorial and result cards
+- [x] Background music raised about 5 dB after playtest feedback
+- [x] Responsive layout on phone, tablet and desktop with an automated overlap and wrap check (`tests/ui/layout-matrix.pw.js`)
 
 **M2 Ashfaq**
 - [ ] Seed the test subreddit: each playtester plays dailies and publishes at least 2 community knots
@@ -612,9 +707,10 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 ### T5 Hardening and calibration
 **M1 Shawki**
 - [ ] Fix all polish issues from Ashfaq's review
-- [ ] Bundle size check (inline path under 150 KB gzipped), lazy loading verified
-- [ ] Final copy pass against the rules
-- [ ] Draw the remaining seed knots (to reach 30)
+- [x] Bundle size check: inline post loads about 101 KB gzipped (splash 0.9 KB, shared chunk 91.7 KB, CSS 7.8 KB), under the 150 KB target; fonts load in parallel
+- [x] Final copy pass: no dashes or emojis, tutorial and toasts match the 4.5c rules, tab icon matches the blue one-colour logo
+- [x] Seed knots: 11 daily drawings (whale, bird, cat, sailboat, rocket, fish, tree, umbrella, mushroom, key, crown), all verified crossing-free
+- [x] Dropped: more seed knots (11 plus the knot maker is enough, Shawki 2026-12-06)
 
 **M2 Ashfaq**
 - [ ] Full device matrix pass (section 13.2), log results
@@ -716,6 +812,45 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 | 2026-12-05 | Renamed to UNWIND, strings are harp strings, procedural audio | Melatonin-level calm and feel, no licensing risk |
 | 2026-12-05 | v2: guess-the-picture-early is the scoring core, song timer ranked mode plus Calm mode | Virality recipe: tension, play-along, brag, risk and reward |
 | 2026-12-05 | Home positions revealed per free dot by the server | Keeps the picture secret, prevents cheating |
+| 2026-12-05 | Visual style locked: textile and yarn craft (yarn threads, pins, linen and denim, embroidery reveal) | Theme becomes the art, soothing, distinctive, handmade look, fast 2D on phones. Rejected: pixel art (jagged strings), 3D (depth confusion, heavy), neon (not soothing, reads as AI-made), flat minimal (cold) |
+| 2026-12-05 | Tagline "Every knot hides a little wonder." and the elevator pitch locked | Chosen by Shawki |
+| 2026-12-05 | Renderer is Canvas 2D instead of PixiJS | Smaller bundle (the whole game JS is about 90 KB gzipped with React), no WebGL issues, fast enough |
+| 2026-12-05 | Colourful mood scenes; crossed threads dull grey, free threads vivid | Shawki found the off-white look flat. Colour returning as you unwind is a reward and stays colour-blind readable (dashes, knot markers) |
+| 2026-12-05 | Fredoka plus Nunito, new wordmark and brand mark | Cooler, more game-like identity |
+| 2026-12-05 | Intro: the start card sits under the hoop, the tangle stays visible as a teaser in calm floss colours | The tangle is the hook, never hide it |
+| 2026-12-05 | Modern UI chrome: living gradient backdrop with film grain, frosted glass cards and HUD, glowing pill buttons; the hoop, yarn and pins stay crafted. Replaces gingham, felt cards and stitched outlines | Shawki found the textile chrome dated and boring |
+| 2026-12-05 | Living patch: after the reveal the embroidery peels off as a 3D patch and swims, flies or floats around the screen, turns toward its direction, tap to flip. `motion` and `facing` added to `KnotReveal` | Works for any user-made drawing (no per-knot 3D model needed); a peak-end moment made for clips and streams |
+| 2026-12-05 | Feedback motion: tension wave across the threads when play starts, colour bloom with glow when a thread is freed, Guess button pulse after 25 percent | Juice on the moments that matter |
+| 2026-12-05 | Brand palette locked to 4 colours: Ink #1B2238, Teal #1F8A8A, Coral #F25A3C, Cream #FFF4E4 (plus tints and shades). Mood no longer changes colours, only the music key. Reveal floss maps onto the palette | Shawki: too many colours, pick 3 to 4 and stick to them |
+| 2026-12-05 | Board is a frameless circular fabric disc (no wooden hoop), song timer is a coral ring around it | Shawki liked the circle, not the wood |
+| 2026-12-05 | Picture reveal reworked: anchor pins, earned imprint, snap into place, outline vs basting threads (section 4.5b) | Playtest: shapes did not match the drawing and guessing was too hard |
+| 2026-12-05 | Minimal UI: flat cream (or ink) surfaces, coral only on the primary action, no gradients, glows, glass, badges or pulsing. Result card = meta line, one big score, one summary line, one comparison line, breakdown behind a tap, Share and Play again | Shawki: the previous UI looked AI-made and crowded. Supersedes the glass decision above |
+| 2026-12-05 | Dark mode dropped: one light look only, no theme toggle | Shawki: not wanted |
+| 2026-12-05 | Five seed knots, each with its own scene (backdrop gradient): Whale (ocean), Bird (sky), Cat (terracotta), Sailboat (sunset), Rocket (night). UI stays brand colours; primary buttons on the backdrop are cream so they read on every scene; the timer ring is cream, coral only in the last 10 s | Personal identity per knot without breaking the 4-colour brand |
+| 2026-12-05 | Responsive layout: start card, play controls and result live in an in-flow panel (below the board in portrait, beside it in landscape at 720 px wide or more). Only the guess dialog and toasts overlay. Compact rules below 700 px and 460 px tall. Checked by `tests/ui/layout-matrix.pw.js` on 6 sizes | No card may cover the board or another card |
+| 2026-12-05 | Answer moves off the disc into the panel during the reveal; the creator credit is in the result card | Labels overlapped the drawings and spilled off the circular edge |
+| 2026-12-05 | Per-knot identity: each knot has a `KnotPalette` (backdrop, accent for pins, buttons, timer and guess dots, two thread colours). Constant brand anchors: ink, cream, the logo. Backdrops kept light, matching the whale | Shawki: pins and UI should change per challenge like the background; dark backdrops looked heavy. Supersedes the strict 4-colour rule for knot-specific elements |
+| 2026-12-05 | New brand mark: a coil of thread unwinding into a straight line that ends in a pin (geometric spiral, reads at 16 px); wordmark unchanged (pin dots the i, in the knot accent) | Shawki asked for a better logo |
+| 2026-12-05 | Reveal choreography: shine sweep, threads twang, pins pulled out one by one, outline stitches itself in, satin fill with a needle glint; lanterns removed | Shawki asked for a much better reveal |
+| 2026-12-05 | 3D living patch: perspective strip projection, visible edge thickness, orientation lighting, peel-off entry, steering motion with hard limits inside the board area; per-character motion (swim, fly, soar, float) with bubbles, air streaks, exhaust or sparkles | Extra effort on the moving 3D object, as requested |
+| 2026-12-05 | Colour theory rule for knot palettes: 60-30-10. 60 percent backdrop in one hue family (light to mid), 30 percent neutral cream (disc, cards), 10 percent accent in a neighbouring (analogous) hue at a much deeper value. No full-strength complementary pairs at similar value (the old sky blue plus amber vibrated). Whale keeps its muted teal and coral, which differ strongly in value. Accents must pass 4.5:1 against their text colour | Shawki: colours did not go well together |
+| 2026-12-05 | Opening scene on every visit: a tangled thread spins, untangles with sparks and coils into the brand mark, the pin drops with a bounce, ring and bloom, then the wordmark, tagline and "Tap anywhere to begin". Pure brand colours. The tap unlocks audio and starts the music | Shawki asked for a beautiful starting scene; the tap doubles as the browser's required audio gesture |
+| 2026-12-05 | Procedural music bed in the knot's key and tempo: soft kick, swung brushed hats, warm bass, gentle chord stabs. Thins to drums and bass during play, ducks for the finale, locks to the song timer's beat | Soothing background beats that sit under the harp melodies |
+| 2026-12-05 | Share sheet: spoiler-free card (score, a thread from tangled to straight with a pin where you called it, moves), "Post as a comment" (posts as the player), Copy result, Copy link | Reddit-native sharing that never spoils the picture |
+| 2026-12-05 | Leaderboard sheet: Everyone, Community (this subreddit), Friends; Today and All time. Friends are players you add from the board (Reddit does not appear to expose friend lists to apps; Ahnaf to confirm). Your row is highlighted and pinned if outside the top list | Shawki asked for global, community and friends boards |
+| 2026-12-05 | Approved Devvit features: Challenge a friend (share sheet deep link, auto friends), share preview image, logged-out play, opt-in daily reminder, Join community button, streak flair, live presence. Rejected for now: private messages from the app (spammy), paid cosmetics (review cost, no judging value). Spec in 7.10b | Shawki asked how players can invite friends; these use Reddit's own share, notification and community tools |
+| 2026-12-05 | Buttons never wrap onto two lines. Each button uses an icon or text, not both by default: text for actions, icon-only for compact toolbar buttons (with aria-label), small icons only on meta labels. The layout matrix fails on any wrapped button | Shawki: no double-line buttons, and icon plus text everywhere is too much |
+| 2026-12-05 | Calendar of past knots, reachable before starting and after finishing; past plays never change the streak (spec 7.10c) | Shawki asked to pick past knots from a calendar; missed days become content instead of a lost streak |
+| 2026-12-05 | Knot maker form plus stitch editor approved for approved community members (on hold until the calendar ships) | Shawki approved; daily content made by the community is the most Reddity feature |
+| 2026-12-06 | One brand palette for every knot (per-knot palettes dropped): soft blues only, with ink and white as neutrals. Backdrop #DCE9F5 to #A9C6E2, cream #FFF9F1 cards and fabric, threads sky #5E9BD1 and haze #8DB4DE, deep calm blue #2D6A9F for actions, pins and the logo. No greens, no warm accents. The logo is a single colour | Shawki: recognisable everywhere, soothing, no contrasting pairs, blues only, a slightly darker backdrop |
+| 2026-12-06 | Mechanics: find each thread's home (section 4.5c) replaces the silhouette | Shawki: the silhouette revealed too much and untangling could end in shapes unlike the drawing |
+| 2026-12-06 | Result card split into three swipeable pages (Score, Details, Crowd) with Share, Leaderboard and the tomorrow line pinned below; fixed height so the board keeps room for the living patch | Shawki: the result card was too crowded and the floating animation and Purl needed space |
+| 2026-12-06 | Knot maker shipped for approved makers: draw, details, self-solve test, send to the mod queue; the generator (structure threads, anchors, regions) is shared with the server | Shawki approved the knot maker; community-made daily content is the most Reddity feature |
+| 2026-12-06 | Tutorial: Purl introduces herself as the guide and gives a spotlight tour of the screen before the first move | Shawki: the avatar should be the teacher, with focus highlighting of each part |
+| 2026-12-06 | Knot maker: makers only draw and name; a Polish step tidies the drawing and fills other answers and near misses automatically (model if available, built-in tidy and word bank otherwise) | Shawki: user drawings are imperfect, and makers should not fill the word lists |
+| 2026-12-06 | Dropped: a camera "Hands mode" (pinch to move pins with hand tracking) | Devvit has no camera permission; the Reddit apps' web views and the desktop frame are Reddit's code, so getUserMedia would be refused; client requests are locked to the app domain. Not workable on Reddit, and off-Reddit play does not count |
+| 2026-12-06 | Sound on or off lives in Settings (with Music); the separate speaker button was removed; Settings is reachable during play | Shawki: one place for sound |
+| 2026-12-06 | Mascot Purl: wide oval head with a curly yarn antenna and gold pom-pom (a nod to Reddit, not a copy of Snoo, which is a Reddit trademark), little body, oval eyes, knitted scarf in the knot's accent, gold yarn ball. No blush, no extra body parts. Animated in CSS (breathing, blinking, ear wiggle, scarf sway, mood moves); still under reduced motion | Shawki asked for a simple, cute, animated avatar like the reference sheet; a human chibi and a busier version were rejected |
 
 ---
 
@@ -724,7 +859,15 @@ Add newest entries at the bottom. Format: `YYYY-MM-DD HH:MM UTC | name | what wa
 
 - 2026-12-05 | Shawki (with research help) | Researched the hackathon rules, judging, six past Reddit hackathons and their winners, trends (Krillion, Melatonin, streamer virality). Killed NICHE, Jenga, crowd-guess, chart-drawing, collaborative puzzle, and split-clue ideas after prior-art checks. Locked UNWIND v2. Wrote this plan. | Next: T0 setup for all members. | Blockers: none.
 - 2026-12-05 | Shawki | Made a concept prototype canvas (playable whale knot plus three-stage visual): https://claude.ai/artifact/59BXa3KtjvrYnEGMYhLaDm . Created the public repo https://github.com/ahammadshawki8/unwind (empty). | Next: scaffold the Devvit Web template into the repo, add Ashfaq and Ahnaf as collaborators. | Blockers: need Ashfaq's and Ahnaf's GitHub usernames.
+- 2026-12-05 | Shawki | Locked the visual style (textile and yarn craft), the tagline, and the elevator pitch. Rewrote section 5 (materials, palette, typography, motion, embroidery reveal). | Next: scaffold the Devvit Web template; update the concept prototype to the textile style if useful. | Blockers: same as above.
+- 2026-12-05 | Shawki | Client foundation on branch `m1/client-foundation`: Devvit React template scaffold (Tailwind removed), `npm run dev:ui` standalone preview with a full mock server (`src/client/net/mock.ts`), Canvas 2D board renderer (hoop, linen weave, yarn threads, pins, stitches, satin reveal, lanterns, fibre puffs), game engine (drag, crossings, emergence, reveal timeline), Web Audio engine (harp plucks, pad, song timer with beat grid, sfx), screens (splash, start card, HUD, guess sheet, toast, result card), colourful mood scenes, Fredoka plus Nunito, brand mark and wordmark, `docs/ui-design.md` (references and game-feel principles). Drafted `src/shared/geometry.ts` and `src/shared/api.ts` so the UI could be built: Ahnaf to take ownership. Scripted playthrough in a browser passes (39 crossings, guess, solve, reveal, result). Typecheck, lint (0 errors) and build pass. | Next (Shawki): tutorial, pinch-zoom, reduced-motion pass, wrong-guess wall, streak sky, editor UI, real-device audio check. Next (Ahnaf): real endpoints matching `src/shared/api.ts`, then delete the template API stub. | Blockers: Ashfaq's and Ahnaf's GitHub usernames for collaborator access.
+- 2026-12-05 | Shawki | Polish pass on `m1/client-foundation`: colourful mood scenes, Fredoka plus Nunito, brand mark and wordmark (pin dots the i), favicon, modern glass UI, stable board size across phases, sliding start card, centred crossing count, compact result card with stat cells, camera pull-back on the result, living 3D patch after the reveal (`src/client/game/patch.ts`, `src/client/ui/LivingPatch.tsx`), thread colour transitions, side lanterns, scoring progress fix in the mock. Clean scripted run: 0 console errors, calm replay works. | Next (Shawki): tutorial, pinch-zoom, wrong-guess wall, streak sky, editor UI, real-device audio and performance check. Ahnaf: `motion` and `facing` in `KnotReveal`, progress rule in section 4.4. | Blockers: same.
+- 2026-12-05 | Shawki | Reveal rework (section 4.5b) built in the client and mock: anchors, imprint with 5 earned levels, snap into place, outline vs basting threads, unified progress, outline-only living patch. Playtest with rough human-like drops: silhouette after move 1, readable whale around 33 percent, clean whale at the end. Brand palette locked to 4 colours, frameless circular board. | Next (Ahnaf, high priority): server side of 4.5b (imprint levels and simplification, snap homes within 0.08, anchors and edgeKinds in knot data), plus the progress rule in 4.4. | Blockers: same.
+- 2026-12-05 | Shawki | Opening scene, music bed, colour-theory palettes, share sheet and leaderboard (UI plus mock). Pushed branch `m1/client-foundation`. | Next (Ahnaf): `GET /api/leaderboard/:knotId?scope=everyone|community|friends&period=today|all` returning `LeaderboardResponse`, `POST /api/friends` returning `FriendResponse` (types in `src/shared/api.ts`; reference behaviour in `src/client/net/mock.ts`), and `POST /api/share` posting the spoiler-free line as a comment by the user. | Blockers: same.
 
+- 2026-12-05 | Shawki | Icons pass (line icons, no emojis), leaderboard scores aligned with fixed columns, Reddit avatars with initials fallback, buttons never wrap. Client and mock for Challenge a friend, logged-out play, daily reminder switch, Join button, streak flair note, live presence. | Next (Ahnaf): endpoints in 7.10b and the table in 7.9, share image in the daily post job, push copy submitted for approval. | Blockers: same.
+- 2026-12-05 | Shawki | Calendar of past knots (UI plus mock with 14 days of history). | Next (Shawki): knot maker form and stitch editor. Next (Ahnaf): `/api/archive` and `/api/init?date=` (7.9, 7.10c). | Blockers: same.
+- 2026-12-06 | Shawki | Client complete: new mechanics (4.5c), blue palette, Purl mascot and spotlight tutorial, knot maker with polish, moderator tools, community browser, calendar and sky, crowd replay, rope threads, ambient life, 11 knots. Full UI pass on 6 sizes (no scrolling, 132 screens). Production builds no longer fall back to the mock. Handoff written: `HANDOFF-ahnaf.md`. | Next (Ahnaf): everything in HANDOFF-ahnaf.md, live on the test subreddit by Monday night. Next (Shawki): README and Devpost story. | Blockers: server endpoints.
 ---
 
 ## 18. Open questions

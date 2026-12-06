@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { Pt } from '../../shared/geometry';
+import { Mascot, type MascotMood } from './Mascot';
 
 /** Board coordinates (0..1) to screen pixels, matching the renderer's fabric disc. */
 const toScreen = (r: DOMRect, p: Pt) => {
@@ -37,10 +38,13 @@ type TutorialStartProps = { onBegin: () => void; onSkip: () => void; busy: boole
 
 export const TutorialStart = ({ onBegin, onSkip, busy, leaving }: TutorialStartProps) => (
   <div className={`surface start-card ${leaving ? 'is-leaving' : ''}`} role="region" aria-labelledby="tut-title">
-    <p className="meta">Welcome to Unwind</p>
-    <h1 className="title" id="tut-title">
-      How to play
-    </h1>
+    <p className="meta">Hi, I'm Purl. Welcome to Unwind</p>
+    <div className="card-head">
+      <h1 className="title" id="tut-title">
+        How to play
+      </h1>
+      <Mascot mood="happy" size={76} yarn />
+    </div>
     <p className="body">Untangle the threads to find the picture hiding inside. It takes about 30 seconds.</p>
     <button className="btn is-primary is-wide" disabled={busy} onClick={onBegin}>
       Show me
@@ -54,14 +58,27 @@ export const TutorialStart = ({ onBegin, onSkip, busy, leaving }: TutorialStartP
 export const TutorialDone = ({ answer, onDone }: { answer: string; onDone: () => void }) => (
   <div className="surface result" role="dialog" aria-labelledby="tut-done">
     <p className="meta">You found {answer}</p>
-    <h2 className="title" id="tut-done">
-      That is the game.
-    </h2>
+    <div className="card-head">
+      <h2 className="title" id="tut-done">
+        That is the game.
+      </h2>
+      <Mascot mood="cheer" size={76} yarn />
+    </div>
     <p className="body">A new knot every day. Guess the picture early for more points, and finish before the song ends.</p>
     <div className="actions is-single">
       <button className="btn is-primary is-wide" onClick={onDone}>
         Play today's knot
       </button>
     </div>
+  </div>
+);
+
+/** Purl says the coach line in a speech bubble; her face follows the step. */
+export const CoachLine = ({ text, mood }: { text: string; mood: MascotMood }) => (
+  <div className="coach-row" role="status">
+    <Mascot mood={mood} size={60} />
+    <p key={text} className="coach-bubble fade-swap">
+      {text}
+    </p>
   </div>
 );

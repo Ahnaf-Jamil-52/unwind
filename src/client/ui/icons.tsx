@@ -193,3 +193,10 @@ export const ChevronRightIcon = ({ size = 20 }: Ic) => (
     <path d="m9.5 6 6 6-6 6" />
   </Line>
 );
+export const SettingsIcon = ({ size = 22 }: Ic) => (
+  <Line size={size}>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2.2" />
+    <circle cx="9" cy="17" r="2.2" />
+  </Line>
+);

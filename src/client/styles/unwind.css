@@ -288,6 +288,147 @@ p, h1, h2 { margin: 0; }
 .sheet-meta { display: flex; justify-content: space-between; align-items: center; margin-top: var(--space-4); font-size: 13px; font-weight: 700; color: var(--text-muted); }
 .sheet-close { position: absolute; top: var(--space-4); right: var(--space-4); background: var(--chip); color: var(--text); }
 
+/* ---------- Settings, reduced motion, high contrast ---------- */
+.settings-list { display: grid; margin: var(--space-3) 0 var(--space-4); }
+.settings-list .toggle { min-height: 54px; font-size: 16px; color: var(--text); border-bottom: 1px solid var(--chip); }
+.settings-list .toggle:last-child { border-bottom: 0; }
+/* The in-game Reduce motion switch behaves like the device setting. */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+.reduce-motion .ghost-touch { animation: none !important; transform: translate(var(--x0), var(--y0)); opacity: 1; }
+.high-contrast .surface { box-shadow: 0 0 0 2px var(--text), 0 18px 40px var(--shadow); }
+.high-contrast .btn.is-secondary,
+.high-contrast .seg { box-shadow: inset 0 0 0 2px var(--text); }
+.high-contrast .icon-btn { box-shadow: inset 0 0 0 2px var(--on-bg); }
+.high-contrast .coach,
+.high-contrast .hint,
+.high-contrast .knot-no,
+.high-contrast .pill { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
+.high-contrast .toggle-track { box-shadow: inset 0 0 0 2px var(--text); }
+
+/* ---------- Purl, the mascot (animated in CSS; SVG transform origins are in her 120 unit box) ---------- */
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.card-head > :first-child { min-width: 0; }
+.card-head .mascot { flex: none; margin: -8px -6px -8px 0; }
+.mascot { overflow: visible; --mascot-mark: #F2B33D; }
+/* Breathing: a soft squash and stretch from her feet. */
+.mascot-all { transform-origin: 62px 110px; animation: mascot-breathe 2.8s ease-in-out infinite; }
+.mascot-shadow { transform-origin: 62px 113px; animation: mascot-shadow 2.8s ease-in-out infinite; }
+.mascot-head { transform-origin: 62px 84px; }
+.mascot-ear.is-left { transform-origin: 44px 36px; animation: mascot-ear 3.6s ease-in-out infinite; }
+.mascot-ear.is-right { transform-origin: 82px 36px; animation: mascot-ear-r 3.6s 0.25s ease-in-out infinite; }
+.mascot-tail { transform-origin: 44px 88px; animation: mascot-tail 3.2s ease-in-out infinite; }
+.mascot-blink { transform-box: fill-box; transform-origin: center; animation: mascot-blink 4.6s infinite; }
+.mascot-marks { transform-origin: 104px 20px; animation: mascot-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both, mascot-twinkle 1.6s 520ms ease-in-out infinite; }
+.mascot-wave { transform-origin: 84px 100px; animation: mascot-wave 0.9s ease-in-out infinite; }
+.mascot-yarn { transform-origin: 92px 99px; animation: mascot-yarn 2.8s ease-in-out infinite; }
+/* Moods change how she moves, not just her face. */
+.mascot.is-cheer .mascot-all { animation: mascot-hop 0.9s cubic-bezier(0.3, 0, 0.3, 1) infinite; }
+.mascot.is-cheer .mascot-shadow { animation: mascot-hop-shadow 0.9s cubic-bezier(0.3, 0, 0.3, 1) infinite; }
+.mascot.is-think .mascot-head { animation: mascot-tilt 2.6s ease-in-out infinite; }
+.mascot.is-wow .mascot-all { animation: mascot-startle 1.8s ease-out infinite; }
+.mascot.is-sleepy .mascot-all { animation-duration: 4.4s; }
+.mascot.is-sleepy .mascot-head { animation: mascot-nod 4.4s ease-in-out infinite; }
+.mascot.is-happy .mascot-head { animation: mascot-sway 1.8s ease-in-out infinite; }
+@keyframes mascot-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.025, 0.965); }
+}
+@keyframes mascot-shadow {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+@keyframes mascot-ear {
+  0%, 70%, 100% { transform: rotate(0deg); }
+  78% { transform: rotate(-9deg); }
+  86% { transform: rotate(4deg); }
+  92% { transform: rotate(-2deg); }
+}
+@keyframes mascot-ear-r {
+  0%, 70%, 100% { transform: rotate(0deg); }
+  78% { transform: rotate(9deg); }
+  86% { transform: rotate(-4deg); }
+  92% { transform: rotate(2deg); }
+}
+@keyframes mascot-tail {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(7deg); }
+}
+@keyframes mascot-blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  94% { transform: scaleY(0.1); }
+}
+@keyframes mascot-pop {
+  0% { transform: scale(0.3); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes mascot-twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.12) rotate(4deg); }
+}
+@keyframes mascot-wave {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-22deg); }
+}
+@keyframes mascot-yarn {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-6deg); }
+}
+@keyframes mascot-hop {
+  0%, 100% { transform: translateY(0) scale(1.04, 0.95); }
+  20% { transform: translateY(0) scale(0.96, 1.05); }
+  45% { transform: translateY(-9px) scale(1, 1); }
+  70% { transform: translateY(0) scale(1.06, 0.93); }
+}
+@keyframes mascot-hop-shadow {
+  0%, 20%, 70%, 100% { transform: scale(1); opacity: 0.12; }
+  45% { transform: scale(0.7); opacity: 0.06; }
+}
+@keyframes mascot-tilt {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-7deg); }
+}
+@keyframes mascot-startle {
+  0% { transform: translateY(0) scale(1); }
+  8% { transform: translateY(-5px) scale(0.97, 1.05); }
+  18% { transform: translateY(0) scale(1.04, 0.96); }
+  28%, 100% { transform: translateY(0) scale(1); }
+}
+@keyframes mascot-nod {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  50% { transform: rotate(5deg) translateY(1.5px); }
+}
+@keyframes mascot-sway {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mascot * { animation: none !important; }
+}
+.reduce-motion .mascot * { animation: none !important; }
+.coach-row { display: flex; align-items: flex-end; gap: var(--space-2); margin-bottom: var(--space-2); }
+.coach-row .mascot { flex: none; }
+.coach-bubble {
+  position: relative;
+  flex: 1;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1.35;
+  box-shadow: 0 6px 18px var(--shadow);
+  text-wrap: pretty;
+}
+
 /* ---------- Tutorial coaching ---------- */
 .coach {
   margin: 0 0 var(--space-2);

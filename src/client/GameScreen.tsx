@@ -9,9 +9,11 @@ import { applyTheme, preferredTheme, prefersReducedMotion, THEMES, type ThemeNam
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
-import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SoundIcon, ThreadIcon } from './ui/icons';
+import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SettingsIcon, SoundIcon, ThreadIcon } from './ui/icons';
+import { SettingsSheet } from './ui/settings';
+import { getPrefs } from './prefs';
 import { CalendarSheet } from './ui/calendar';
-import { GhostTouch, TutorialDone, TutorialStart } from './ui/Coach';
+import { CoachLine, GhostTouch, TutorialDone, TutorialStart } from './ui/Coach';
 import { countCrossings, type Pt } from '../shared/geometry';
 import { LeaderboardSheet, ShareSheet } from './ui/social';
 import { withArticle } from './ui/format';
@@ -39,9 +41,11 @@ type GameScreenProps = {
   onOpenDay: (date: string) => Promise<boolean>;
   /** First-launch tutorial round: home layout (known locally for the house) and the exit. */
   tutorial?: { home: Pt[]; onDone: () => void } | undefined;
+  /** Start the tutorial again (from Settings). */
+  onTutorial?: (() => void) | undefined;
 };
 
-export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial }: GameScreenProps) => {
+export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutorial }: GameScreenProps) => {
   const knot = init.knot;
   const themeName: ThemeName = preferredTheme();
   const theme = THEMES[themeName];
@@ -66,6 +70,8 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial }: GameSc
   const [isMember, setIsMember] = useState(init.user.isMember);
   const [boardOpen, setBoardOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [prefsVersion, setPrefsVersion] = useState(0);
   const [opening, setOpening] = useState(false);
   const [songOver, setSongOver] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -85,11 +91,13 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial }: GameSc
     modeRef.current = mode;
   }, [phase, mode]);
 
-  useEffect(() => applyTheme(theme, knot.mood, knot.palette), [theme, knot.mood, knot.palette]);
+  // prefsVersion re-applies the theme when High contrast changes.
+  useEffect(() => applyTheme(theme, knot.mood, knot.palette), [theme, knot.mood, knot.palette, prefsVersion]);
   // Live presence: how many people have this knot open right now.
   useEffect(() => api.watchPresence(knot.id, setPlayingNow), [api, knot.id]);
   useEffect(() => {
     game.setReducedMotion(prefersReducedMotion());
+    game.setHighContrast(getPrefs().highContrast);
   }, [game]);
 
   // Local preview only: expose the game for scripted playtests.
@@ -254,6 +262,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial }: GameSc
     try {
       const fresh = phase === 'intro' && m === mode && game.phase === 'intro' ? game : new KnotGame(knot);
       fresh.setReducedMotion(prefersReducedMotion());
+      fresh.setHighContrast(getPrefs().highContrast);
       const res = await api.start({ knotId: knot.id, mode: m });
       if (challenge && init.user.username && challenge.from !== init.user.username) void api.acceptChallenge({ from: challenge.from }).catch(() => undefined);
       tokenRef.current = res.startToken;
@@ -521,6 +530,11 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial }: GameSc
                 <BoardIcon />
               </button>
             )}
+            {phase !== 'play' && phase !== 'reveal' && (
+              <button className="icon-btn fade-swap" onClick={() => (audio.tap(), setSettingsOpen(true))} aria-label="Settings">
+                <SettingsIcon />
+              </button>
+            )}
             <button className="icon-btn" onClick={toggleSound} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} aria-pressed={!muted}>
               <SoundIcon muted={muted} />
             </button>
@@ -574,11 +588,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial }: GameSc
           )}
           {phase === 'play' && !leaving && (
             <div className="play-controls">
-              {coachText && (
-                <p key={coachText} className="coach fade-swap" role="status">
-                  {coachText}
-                </p>
-              )}
+              {coachText && <CoachLine text={coachText} mood={calledAt !== null ? 'wink' : coach === 0 ? 'idle' : coach === 1 ? 'wow' : 'think'} />}
               <div className="progress-line" aria-hidden="true">
                 <span>{Math.round(hud.progress * 100)}% unwound</span>
                 <span className="progress-track">
@@ -638,6 +648,26 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial }: GameSc
               }
             });
           }}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsSheet
+          onClose={() => setSettingsOpen(false)}
+          onChange={(p) => {
+            audio.tap();
+            audio.setMusicOn(p.music);
+            game.setReducedMotion(prefersReducedMotion());
+            game.setHighContrast(p.highContrast);
+            setPrefsVersion((v) => v + 1);
+          }}
+          onTutorial={
+            tutorial || !onTutorial
+              ? undefined
+              : () => {
+                  setSettingsOpen(false);
+                  onTutorial();
+                }
+          }
         />
       )}
       <Toast toast={toast} />

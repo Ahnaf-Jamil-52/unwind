@@ -50,6 +50,11 @@ export class KnotGame {
   revealStart = 0;
   fx: Fx[] = [];
   reducedMotion = false;
+  /** Thicker threads and ink-dark crossed threads (Settings, High contrast). */
+  highContrast = false;
+  setHighContrast(v: boolean): void {
+    this.highContrast = v;
+  }
   layoutVersion = 0;
   /** When the finished embroidery peeled off the fabric to come alive (ms), or null. */
   liftedAt: number | null = null;

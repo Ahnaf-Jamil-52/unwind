@@ -55,6 +55,9 @@ export const composeSong = (seed: number, totalBeats: number): SongNote[] => {
   return notes;
 };
 
+/** Background music level (was 0.32; raised about 5 dB after playtest feedback that it was too quiet). */
+const MUSIC_LEVEL = 0.56;
+
 class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -320,7 +323,7 @@ class AudioEngine {
     filter.Q.value = 0.4;
     this.padOut = ctx.createGain();
     this.padOut.gain.value = 0.0001;
-    this.padOut.gain.setTargetAtTime(0.085, ctx.currentTime, 1.2);
+    this.padOut.gain.setTargetAtTime(0.12, ctx.currentTime, 1.2);
     filter.connect(this.padOut);
     this.padOut.connect(this.master);
     this.padOut.connect(this.reverbIn);
@@ -576,7 +579,7 @@ class AudioEngine {
       lp.frequency.value = 6000;
       this.musicBus.connect(lp).connect(this.master);
     }
-    this.musicBus.gain.setTargetAtTime(0.32, ctx.currentTime, 1.2);
+    this.musicBus.gain.setTargetAtTime(this.musicOn ? MUSIC_LEVEL * this.musicLevel : 0.0001, ctx.currentTime, 1.2);
     if (this.musicTimer !== null) return;
     this.musicStart = ctx.currentTime + 0.1;
     this.musicStep = 0;
@@ -632,8 +635,17 @@ class AudioEngine {
   }
 
   duckMusic(level: number, seconds = 0.6): void {
+    this.musicLevel = level;
     if (!this.ctx || !this.musicBus) return;
-    this.musicBus.gain.setTargetAtTime(Math.max(0.0001, 0.32 * level), this.ctx.currentTime, seconds / 3);
+    this.musicBus.gain.setTargetAtTime(Math.max(0.0001, MUSIC_LEVEL * level * (this.musicOn ? 1 : 0)), this.ctx.currentTime, seconds / 3);
+  }
+
+  /** The Music setting: the bed fades out but game sounds and the song timer stay. */
+  musicOn = true;
+  private musicLevel = 1;
+  setMusicOn(on: boolean): void {
+    this.musicOn = on;
+    this.duckMusic(this.musicLevel, 0.9);
   }
 
   lantern(): void {

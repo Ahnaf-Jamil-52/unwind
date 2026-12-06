@@ -11,6 +11,7 @@ import { audio } from './audio/engine';
 import { applyTheme, preferredTheme, prefersReducedMotion, THEMES } from './theme/tokens';
 import { IntroScene } from './ui/IntroScene';
 import { createMockApi } from './net/mock';
+import { applyPrefClasses, getPrefs } from './prefs';
 import { TUTORIAL_HOUSE } from './content/knots';
 
 const TUTORIAL_KEY = 'unwind-tutorial-done';
@@ -51,6 +52,8 @@ const App = () => {
   const [failed, setFailed] = useState(false);
   const [intro, setIntro] = useState(true);
   useEffect(() => {
+    applyPrefClasses();
+    audio.setMusicOn(getPrefs().music);
     applyTheme(THEMES[preferredTheme()], 'dawn');
     connectApi()
       .then(async (c) => {
@@ -76,6 +79,13 @@ const App = () => {
     setTut(null);
   };
 
+  const startTutorial = async () => {
+    const api = createMockApi(undefined, TUTORIAL_HOUSE);
+    const init = await api.init();
+    audio.startMusic(init.knot.mood, init.knot.bpm);
+    setTut({ api, init });
+  };
+
   /** Replace the knot on screen with another day's; music follows the knot's mood and tempo. */
   const openDay = async (date: string): Promise<boolean> => {
     if (!conn) return false;
@@ -99,6 +109,7 @@ const App = () => {
           init={conn.init}
           challenge={conn.init.isToday ? readChallenge(conn.api.isMock, conn.init.knot.id) : null}
           onOpenDay={openDay}
+          onTutorial={() => void startTutorial()}
         />
       ) : (
         <>

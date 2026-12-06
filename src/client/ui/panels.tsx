@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChallengeData, InitResponse, SolveResponse } from '../../shared/api';
 import { formatDate, pct, withArticle } from './format';
+import { Mascot, type MascotMood } from './Mascot';
 import { BellIcon, CalendarIcon, ClockIcon, CloseIcon, GuessDot, UserIcon } from './icons';
 
 
@@ -15,15 +16,25 @@ export const LiveCount = ({ n }: { n: number }) => (
 );
 
 /** Accessible on/off switch with a short label. */
-export const Toggle = ({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) => (
+export const Toggle = ({ on, label, onChange, icon }: { on: boolean; label: string; onChange: (on: boolean) => void; icon?: ReactNode }) => (
   <button className={`toggle ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} onClick={() => onChange(!on)}>
-    <BellIcon size={16} />
+    {icon}
     <span>{label}</span>
     <span className="toggle-track" aria-hidden="true">
       <span className="toggle-knob" />
     </span>
   </button>
 );
+
+/** Purl reacts to the round: an early call is a celebration, a lost challenge makes her think. */
+const resultMood = (solve: SolveResponse, challenge: ChallengeData | null): MascotMood => {
+  const s = solve.score;
+  if (!s) return 'happy';
+  if (challenge && s.total < challenge.score) return 'think';
+  if (s.calledAtP !== null && s.calledAtP <= 0.35) return 'cheer';
+  if (s.calledAtP !== null) return 'happy';
+  return 'wink';
+};
 
 // ---------- Start card ----------
 
@@ -63,9 +74,12 @@ export const StartCard = ({ init, onStart, busy, leaving = false, challenge, pla
         </span>
         <LiveCount n={playingNow} />
       </p>
-      <h1 className="title" id="start-title">
-        Knot No. {knot.number}
-      </h1>
+      <div className="card-head">
+        <h1 className="title" id="start-title">
+          Knot No. {knot.number}
+        </h1>
+        <Mascot mood={done ? 'sleepy' : challenge ? 'wow' : guest ? 'wink' : 'idle'} size={64} />
+      </div>
       {guest ? (
         <>
           <p className="body">Untangle the threads and find the hidden picture. Sign in to Reddit to save your score and streak.</p>
@@ -93,7 +107,7 @@ export const StartCard = ({ init, onStart, busy, leaving = false, challenge, pla
           </button>
         </>
       )}
-      {!guest && <Toggle on={reminder} label="Daily reminder" onChange={onReminder} />}
+      {!guest && <Toggle on={reminder} label="Daily reminder" onChange={onReminder} icon={<BellIcon size={16} />} />}
     </div>
   );
 };
@@ -229,16 +243,19 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
       <p className="meta">
         Knot No. {init.knot.number} <span aria-hidden="true">/</span> {withArticle(solve.reveal.answer)} <span aria-hidden="true">/</span> by u/{init.knot.creator}
       </p>
-      {score ? (
-        <h2 className="score" id="result-title" aria-label={`${score.total} points`}>
-          {total}
-          <span>points</span>
-        </h2>
-      ) : (
-        <h2 className="title" id="result-title">
-          {withArticle(solve.reveal.answer)}
-        </h2>
-      )}
+      <div className="card-head">
+        {score ? (
+          <h2 className="score" id="result-title" aria-label={`${score.total} points`}>
+            {total}
+            <span>points</span>
+          </h2>
+        ) : (
+          <h2 className="title" id="result-title">
+            {withArticle(solve.reveal.answer)}
+          </h2>
+        )}
+        <Mascot mood={resultMood(solve, challenge)} size={72} yarn />
+      </div>
       <p className="body">{summary}</p>
       {challenge && score ? (
         <p className={`h2h ${score.total >= challenge.score ? 'is-win' : ''}`}>

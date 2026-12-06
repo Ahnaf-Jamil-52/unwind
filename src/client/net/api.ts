@@ -1,6 +1,8 @@
 import { connectRealtime } from '@devvit/web/client';
 import type {
   AcceptChallengeRequest,
+  SubmitKnotRequest,
+  SubmitKnotResponse,
   PeekRequest,
   PeekResponse,
   WallResponse,
@@ -37,6 +39,8 @@ export type UnwindApi = {
   share(knotId: string): Promise<ShareResponse>;
   leaderboard(req: LeaderboardRequest): Promise<LeaderboardResponse>;
   setFriend(req: FriendRequest): Promise<FriendResponse>;
+  /** Knot maker: send a drawing (approved makers only). */
+  submitKnot(req: SubmitKnotRequest): Promise<SubmitKnotResponse>;
   /** Today's wrong-guess wall, and casting your one vote. */
   wall(knotId: string): Promise<WallResponse>;
   voteWall(knotId: string, guess: string): Promise<WallResponse>;
@@ -73,6 +77,7 @@ const serverApi: UnwindApi = {
   leaderboard: (req) =>
     json<LeaderboardResponse>(`/api/leaderboard/${encodeURIComponent(req.knotId)}?scope=${req.scope}&period=${req.period}`),
   setFriend: (req) => json<FriendResponse>('/api/friends', req),
+  submitKnot: (req) => json<SubmitKnotResponse>('/api/maker/submit', req),
   wall: (knotId) => json<WallResponse>(`/api/wall/${encodeURIComponent(knotId)}`),
   voteWall: (knotId, guess) => json<WallResponse>('/api/wall/vote', { knotId, guess }),
   archive: () => json<ArchiveResponse>('/api/archive'),

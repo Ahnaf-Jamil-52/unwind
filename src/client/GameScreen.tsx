@@ -11,6 +11,7 @@ import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
 import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SettingsIcon, ThreadIcon } from './ui/icons';
 import { SettingsSheet } from './ui/settings';
+import { Mascot } from './ui/Mascot';
 import { WallSheet } from './ui/wall';
 import { CalendarSheet } from './ui/calendar';
 import { CoachLine, GhostTouch, Spotlight, TOUR, TutorialDone, TutorialStart } from './ui/Coach';
@@ -41,11 +42,17 @@ type GameScreenProps = {
   onOpenDay: (date: string) => Promise<boolean>;
   /** First-launch tutorial round: home layout (known locally for the house) and the exit. */
   tutorial?: { home: Pt[]; onDone: () => void } | undefined;
+  /** Knot maker test round: the maker untangles their own drawing once before sending it. */
+  makerTest?: { onDone: (moves: number) => void; onExit: () => void } | undefined;
+  /** Open the knot maker (approved makers only). */
+  onMake?: (() => void) | undefined;
   /** Start the tutorial again (from Settings). */
   onTutorial?: (() => void) | undefined;
 };
 
-export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutorial }: GameScreenProps) => {
+export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutorial, makerTest, onMake }: GameScreenProps) => {
+  // Guided rounds (tutorial, maker test) hide the daily extras.
+  const guided = !!tutorial || !!makerTest;
   const knot = init.knot;
   const themeName: ThemeName = preferredTheme();
   const theme = THEMES[themeName];
@@ -496,6 +503,11 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
                 <small>Tutorial</small>
                 <strong>How to play</strong>
               </div>
+            ) : makerTest && phase !== 'intro' ? (
+              <div className="knot-no">
+                <small>Testing</small>
+                <strong>Your knot</strong>
+              </div>
             ) : phase === 'intro' ? (
               <Lockup size={26} color="var(--accent)" />
             ) : (
@@ -522,17 +534,22 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
                 ))}
               </span>
             ) : null}
+            {makerTest && phase !== 'reveal' && (
+              <button className="btn is-text is-on-bg" onClick={() => (audio.tap(), makerTest.onExit())}>
+                Back
+              </button>
+            )}
             {tutorial && phase === 'play' && (
               <button className="btn is-text is-on-bg" onClick={() => (audio.tap(), tutorial.onDone())}>
                 Skip
               </button>
             )}
-            {!tutorial && phase !== 'play' && phase !== 'reveal' && (
+            {!guided && phase !== 'play' && phase !== 'reveal' && (
               <button className="icon-btn fade-swap" onClick={() => (audio.swish(), setCalendarOpen(true))} aria-label="Past knots">
                 <CalendarIcon />
               </button>
             )}
-            {!tutorial && phase !== 'play' && phase !== 'reveal' && (
+            {!guided && phase !== 'play' && phase !== 'reveal' && (
               <button className="icon-btn fade-swap" onClick={() => (audio.swish(), setBoardOpen(true))} aria-label="Leaderboard">
                 <BoardIcon />
               </button>
@@ -559,7 +576,24 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
           {showStart && tutorial && (
             <TutorialStart busy={busy} leaving={leaving} onBegin={() => void start('calm')} onSkip={() => (audio.tap(), tutorial.onDone())} />
           )}
-          {showStart && !tutorial && (
+          {showStart && makerTest && (
+            <div className={`surface start-card ${leaving ? 'is-leaving' : ''}`} role="region" aria-labelledby="mk-test-title">
+              <div className="tut-hello">
+                <Mascot mood="wink" size={96} yarn />
+                <div>
+                  <p className="meta">Knot maker</p>
+                  <h1 className="title" id="mk-test-title">
+                    Test your knot
+                  </h1>
+                </div>
+              </div>
+              <p className="body">Untangle it once yourself. That proves it can be solved before anyone else plays it.</p>
+              <button className="btn is-primary is-wide" disabled={busy} onClick={() => void start('calm')}>
+                Start the test
+              </button>
+            </div>
+          )}
+          {showStart && !guided && (
             <StartCard
               init={init}
               onStart={(m) => void start(m)}
@@ -577,7 +611,23 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
             </div>
           )}
           {phase === 'result' && solve && tutorial && <TutorialDone answer={withArticle(solve.reveal.answer)} onDone={tutorial.onDone} />}
-          {phase === 'result' && solve && !tutorial && (
+          {phase === 'result' && solve && makerTest && (
+            <div className="surface result" role="dialog" aria-labelledby="mk-done">
+              <div className="card-head">
+                <h2 className="title" id="mk-done">
+                  It works!
+                </h2>
+                <Mascot mood="cheer" size={96} yarn />
+              </div>
+              <p className="body">You untangled your own knot in {game.moves} moves. It is fair and ready to send.</p>
+              <div className="actions is-single">
+                <button className="btn is-primary is-wide" onClick={() => makerTest.onDone(game.moves)}>
+                  Back to the maker
+                </button>
+              </div>
+            </div>
+          )}
+          {phase === 'result' && solve && !guided && (
             <ResultCard
               init={init}
               solve={solve}
@@ -667,8 +717,16 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
             audio.setMusicOn(p.music);
             game.setReducedMotion(prefersReducedMotion());
           }}
+          onMake={
+            guided || !onMake || !init.user.canMake
+              ? undefined
+              : () => {
+                  setSettingsOpen(false);
+                  onMake();
+                }
+          }
           onTutorial={
-            tutorial || !onTutorial
+            guided || !onTutorial
               ? undefined
               : () => {
                   setSettingsOpen(false);

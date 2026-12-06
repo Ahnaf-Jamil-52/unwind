@@ -315,6 +315,8 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
           tutorialDone: false,
           isMember: localStorage.getItem('unwind-mock-member') === '1',
           notifications: localStorage.getItem('unwind-mock-notify') === '1',
+          // Preview: everyone is an approved maker unless ?maker=0.
+          canMake: !guest && params.get('maker') !== '0',
         },
         community: 'UnwindKnots',
         isToday: offset === 0,
@@ -504,6 +506,12 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
     openDay: async (d) => {
       const api = createMockApi(d);
       return { api, init: await api.init() };
+    },
+    submitKnot: async (req) => {
+      const list = JSON.parse(localStorage.getItem('unwind-mock-submitted') ?? '[]') as unknown[];
+      list.push({ ...req, at: Date.now() });
+      localStorage.setItem('unwind-mock-submitted', JSON.stringify(list));
+      return delay({ id: `draft_${Date.now()}`, status: 'pending', queuePosition: list.length + 2 });
     },
     wall: async () => delay(wallFor()),
     voteWall: async (_knotId, guess) => {

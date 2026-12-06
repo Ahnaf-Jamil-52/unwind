@@ -76,6 +76,8 @@ export type InitResponse = {
     isMember: boolean;
     /** Opted in to the daily reminder (Devvit notifications.optInCurrentUser). */
     notifications: boolean;
+    /** Approved knot maker (mods approve; see plan.md 4.12): can open the knot maker. */
+    canMake: boolean;
   };
   /** The subreddit this post lives in, without the r/ prefix. */
   community: string;
@@ -259,3 +261,12 @@ export type WallEntry = {
 /** GET /api/wall/:knotId (only after you finished today's knot). votedFor is your one vote today. */
 export type WallResponse = { entries: WallEntry[]; votedFor: string | null };
 export type WallVoteRequest = { knotId: string; guess: string };
+
+// ---------- Knot maker ----------
+
+/**
+ * POST /api/maker/submit: an approved maker sends a drawing they solved themselves.
+ * The server re-runs validateDraft and buildKnot (src/shared/maker.ts), then queues it for mods.
+ */
+export type SubmitKnotRequest = { draft: import('./maker').KnotDraft; selfSolveMoves: number };
+export type SubmitKnotResponse = { id: string; status: 'pending'; queuePosition: number };

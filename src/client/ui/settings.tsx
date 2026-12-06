@@ -12,9 +12,11 @@ type SettingsSheetProps = {
   onChange: (p: Prefs) => void;
   /** Absent while the tutorial itself is running. */
   onTutorial?: (() => void) | undefined;
+  /** Approved makers only. */
+  onMake?: (() => void) | undefined;
 };
 
-export const SettingsSheet = ({ onClose, onChange, onTutorial }: SettingsSheetProps) => {
+export const SettingsSheet = ({ onClose, onChange, onTutorial, onMake }: SettingsSheetProps) => {
   const [prefs, setLocal] = useState(getPrefs);
   const [motion, setMotion] = useState(prefersReducedMotion);
   const [sound, setSound] = useState(() => !audio.muted);
@@ -51,6 +53,11 @@ export const SettingsSheet = ({ onClose, onChange, onTutorial }: SettingsSheetPr
             }}
           />
         </div>
+        {onMake && (
+          <button className="btn is-primary is-wide settings-make" onClick={onMake}>
+            Make a knot
+          </button>
+        )}
         {onTutorial && (
           <button className="btn is-secondary is-wide" onClick={onTutorial}>
             Replay how to play

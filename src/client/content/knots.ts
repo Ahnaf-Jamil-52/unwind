@@ -28,7 +28,7 @@ export type SeedKnot = {
 };
 
 /** Every knot now wears the one brand palette; the field stays for older data. */
-const BRAND_KNOT_PALETTE: KnotPalette = {
+export const BRAND_KNOT_PALETTE: KnotPalette = {
   backdrop: ['#DCE9F5', '#A9C6E2'],
   accent: '#2D6A9F',
   accentInk: '#FFFFFF',

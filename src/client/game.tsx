@@ -12,7 +12,9 @@ import { applyTheme, preferredTheme, prefersReducedMotion, THEMES } from './them
 import { IntroScene } from './ui/IntroScene';
 import { createMockApi } from './net/mock';
 import { applyPrefClasses, getPrefs } from './prefs';
-import { TUTORIAL_HOUSE } from './content/knots';
+import { BRAND_KNOT_PALETTE, TUTORIAL_HOUSE, type SeedKnot } from './content/knots';
+import { KnotMaker } from './ui/KnotMaker';
+import type { BuiltKnot, KnotDraft } from '../shared/maker';
 
 const TUTORIAL_KEY = 'unwind-tutorial-done';
 
@@ -49,6 +51,10 @@ const App = () => {
   const [conn, setConn] = useState<{ api: UnwindApi; init: InitResponse } | null>(null);
   // The tutorial round runs on a local copy of the house knot, never on the server.
   const [tut, setTut] = useState<{ api: UnwindApi; init: InitResponse } | null>(null);
+  // Knot maker: the studio stays mounted (hidden) while its test round plays, so the drawing survives.
+  const [makerOpen, setMakerOpen] = useState(false);
+  const [makerTest, setMakerTest] = useState<{ api: UnwindApi; init: InitResponse } | null>(null);
+  const [makerSolved, setMakerSolved] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [intro, setIntro] = useState(true);
   useEffect(() => {
@@ -86,6 +92,52 @@ const App = () => {
     setTut({ api, init });
   };
 
+  const openMaker = () => {
+    setMakerSolved(null);
+    setMakerOpen(true);
+  };
+  /** Play the maker's drawing locally, exactly like a real knot. */
+  const testKnot = async (b: BuiltKnot) => {
+    const seed: SeedKnot = {
+      id: `k_draft_${Date.now()}`,
+      number: 0,
+      mood: b.mood,
+      creator: conn?.init.user.username ?? 'you',
+      answer: b.answer,
+      aliases: [b.answer, ...b.aliases],
+      close: b.close,
+      home: b.home,
+      edges: b.allEdges,
+      edgeKinds: b.edgeKinds,
+      anchors: b.anchors,
+      regions: b.regions,
+      dots: [],
+      motion: b.motion,
+      facing: b.facing,
+      palette: BRAND_KNOT_PALETTE,
+      bpm: 74,
+      songSeconds: 90,
+      seed: Math.floor(Math.random() * 9000) + 100,
+    };
+    const api = createMockApi(undefined, seed);
+    const init = await api.init();
+    audio.startMusic(init.knot.mood, init.knot.bpm);
+    setMakerTest({ api, init });
+  };
+  const leaveMakerTest = (moves: number | null) => {
+    if (moves !== null) setMakerSolved(moves);
+    setMakerTest(null);
+    if (conn) audio.startMusic(conn.init.knot.mood, conn.init.knot.bpm);
+  };
+  const submitKnot = async (draft: KnotDraft, moves: number) => {
+    if (!conn) return null;
+    try {
+      return await conn.api.submitKnot({ draft, selfSolveMoves: moves });
+    } catch {
+      return null;
+    }
+  };
+
   /** Replace the knot on screen with another day's; music follows the knot's mood and tempo. */
   const openDay = async (date: string): Promise<boolean> => {
     if (!conn) return false;
@@ -100,7 +152,16 @@ const App = () => {
   };
   return (
     <>
-      {conn && tut ? (
+      {conn && makerTest ? (
+        <GameScreen
+          key={makerTest.init.knot.id}
+          api={makerTest.api}
+          init={makerTest.init}
+          challenge={null}
+          onOpenDay={openDay}
+          makerTest={{ onDone: (m) => leaveMakerTest(m), onExit: () => leaveMakerTest(null) }}
+        />
+      ) : conn && tut ? (
         <GameScreen key="tutorial" api={tut.api} init={tut.init} challenge={null} onOpenDay={openDay} tutorial={{ home: TUTORIAL_HOUSE.home, onDone: finishTutorial }} />
       ) : conn ? (
         <GameScreen
@@ -110,6 +171,7 @@ const App = () => {
           challenge={conn.init.isToday ? readChallenge(conn.api.isMock, conn.init.knot.id) : null}
           onOpenDay={openDay}
           onTutorial={() => void startTutorial()}
+          onMake={openMaker}
         />
       ) : (
         <>
@@ -120,6 +182,15 @@ const App = () => {
             </div>
           )}
         </>
+      )}
+      {makerOpen && (
+        <KnotMaker
+          hidden={!!makerTest}
+          solvedMoves={makerSolved}
+          onClose={() => setMakerOpen(false)}
+          onTest={(b) => void testKnot(b)}
+          onSubmit={submitKnot}
+        />
       )}
       {intro && <IntroScene ready={!!conn} onBegin={begin} reducedMotion={prefersReducedMotion()} />}
     </>

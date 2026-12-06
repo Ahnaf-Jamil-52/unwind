@@ -5,7 +5,7 @@ async (page) => {
   const knots = globalThis.__REVEAL_KNOTS__ || [1, 5];
   const frames = [0.25, 1.15, 2.2, 3.9, 5.2, 7.5];
   for (const knot of knots) {
-    await page.goto(`http://127.0.0.1:5173/game.html?reset=1&knot=${knot}`);
+    await page.goto(`http://127.0.0.1:5173/game.html?reset=1&tutorial=0&knot=${knot}`);
     await page.waitForTimeout(1200);
     // Tap through the opening scene.
     await page.locator('.intro').click();

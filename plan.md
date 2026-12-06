@@ -580,7 +580,8 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 ### T1 Core playable
 **M1 Shawki**
 - [x] Board scene (Canvas 2D): hoop, fabric, threads, pins rendered from a knot fixture, responsive to viewport
-- [x] Input: drag with pointer events, touch and mouse, pin lifts under finger (pinch-zoom and pan still to do)
+- [x] Input: drag with pointer events, touch and mouse, pin lifts under finger
+- [ ] Pinch-zoom and two-finger pan on phones
 - [x] Live crossing visuals using the shared crossing counter (crossed threads dull and dashed with knot markers, free threads vivid)
 - [x] Emergence drift animation driven by `homes` from move-batch (with validation from shared geometry)
 - [x] Reveal: pins glide home and pop away, satin-stitch fill, answer and sewn label, lanterns
@@ -603,7 +604,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 - [x] Guess sheet UI with keyboard, hearts, correct, wrong, and near-miss feedback
 - [x] Song timer UI (a thread around the hoop) and the last 10 seconds pulse
 - [x] Result card v1 with score breakdown and buttons
-- [ ] Tutorial flow (section 4.14)
+- [x] Tutorial flow (section 4.14): house knot, ghost touch, three coach lines, closing card, skippable, shown once
 
 **M2 Ashfaq**
 - [ ] End-to-end test: start, move, guess, solve, result, on a phone and desktop
@@ -621,10 +622,10 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 
 ### T3 Top-tier visuals and audio
 **M1 Shawki**
-- [ ] Full art pass on every screen in both themes, five moods
+- [x] Full art pass on every screen, five knots with their own palettes (light only: dark mode dropped)
 - [ ] Verlet rope strings with slack and tightening
 - [ ] Bloom, vignette breathing, dust particles, dot squash and glow
-- [ ] Reveal choreography exactly as section 5.5, including watercolour fills
+- [x] Reveal choreography (section 5.6): pins home, stitch-in outline, satin fill with needle glint, living 3D patch (replaces lanterns and watercolour)
 - [x] Song generator (seeded melody per mood) and beat grid
 - [x] Pad that fills with chord tones as progress rises, reverb, master limiter
 - [ ] Full sound effects list (section 6.5)
@@ -642,14 +643,24 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 
 ### T4 Community and crowd
 **M1 Shawki**
-- [ ] Lanterns rising live from realtime events, with throttling
-- [ ] Crowd panel: average guess point, "you beat X%", histogram
+- [x] Dropped: lanterns (replaced by the live player count)
+- [ ] Crowd panel: average guess point and histogram ("you beat X%" is done)
 - [ ] Heatmap time-lapse replay
 - [ ] Wrong-guess wall with one vote per day
 - [ ] Streak sky screen with constellations and milestones
-- [ ] Tie a Knot editor UI (place, tie, undo, snap, mirror, mood, answer and aliases, self-solve test, publish)
-- [ ] Community knots browser
-- [ ] Share button and tomorrow teaser
+- [ ] ON HOLD: Knot maker for approved members: form (answer, aliases, near misses, palette, motion, mood) plus stitch editor (place, tie, undo, live crossing warning, preview, self-solve test, submit to the mod queue)
+- [ ] ON HOLD (with the knot maker): Community knots browser
+- [x] Share sheet (spoiler-free card, post as comment, copy result and link)
+- [ ] Tomorrow teaser: blurred silhouette of tomorrow's knot and its creator (countdown done)
+
+**M1 Shawki, added during the build (done)**
+- [x] Opening scene on every visit (brand mark, wordmark, tagline), tap unlocks audio
+- [x] Lo-fi music bed in the knot's key and tempo, thins in play, ducks for the finale
+- [x] Leaderboards: Everyone, Community, Friends; Today and All time; Reddit avatars; aligned scores
+- [x] Line icon set (no emojis); buttons never wrap
+- [x] Challenge a friend (share sheet deep link, head-to-head result), logged-out play, daily reminder switch, Join button, streak flair note, live player count
+- [x] Calendar of past knots
+- [x] Responsive layout on phone, tablet and desktop with an automated overlap and wrap check (`tests/ui/layout-matrix.pw.js`)
 
 **M2 Ashfaq**
 - [ ] Seed the test subreddit: each playtester plays dailies and publishes at least 2 community knots

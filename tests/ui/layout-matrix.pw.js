@@ -5,7 +5,7 @@
 async (page) => {
   async function playthrough(page, { knot = 1, width = 390, height = 844, tag = 'shot', dir = '.playwright-mcp', guessAt = 5 } = {}) {
     await page.setViewportSize({ width, height });
-    const url = `http://127.0.0.1:5173/game.html?reset=1&knot=${knot}`;
+    const url = `http://127.0.0.1:5173/game.html?reset=1&tutorial=0&knot=${knot}`;
     await page.goto(url);
     await page.waitForTimeout(1200);
     // Tap through the opening scene.

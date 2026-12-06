@@ -10,6 +10,18 @@ import { connectApi, type UnwindApi } from './net/api';
 import { audio } from './audio/engine';
 import { applyTheme, preferredTheme, prefersReducedMotion, THEMES } from './theme/tokens';
 import { IntroScene } from './ui/IntroScene';
+import { createMockApi } from './net/mock';
+import { TUTORIAL_HOUSE } from './content/knots';
+
+const TUTORIAL_KEY = 'unwind-tutorial-done';
+
+/** First launch shows the tutorial; ?tutorial=1 forces it and ?tutorial=0 skips it (for tests). */
+const wantsTutorial = (init: InitResponse) => {
+  const p = new URLSearchParams(location.search).get('tutorial');
+  if (p === '1') return true;
+  if (p === '0') return false;
+  return !init.user.tutorialDone && localStorage.getItem(TUTORIAL_KEY) !== '1';
+};
 
 /** A challenge from a shared link (getShareData on Reddit, ?challenge= in the preview). Untrusted: validated. */
 const readChallenge = (isMock: boolean, knotId: string): ChallengeData | null => {
@@ -34,22 +46,36 @@ const readChallenge = (isMock: boolean, knotId: string): ChallengeData | null =>
 
 const App = () => {
   const [conn, setConn] = useState<{ api: UnwindApi; init: InitResponse } | null>(null);
+  // The tutorial round runs on a local copy of the house knot, never on the server.
+  const [tut, setTut] = useState<{ api: UnwindApi; init: InitResponse } | null>(null);
   const [failed, setFailed] = useState(false);
   const [intro, setIntro] = useState(true);
   useEffect(() => {
     applyTheme(THEMES[preferredTheme()], 'dawn');
     connectApi()
-      .then(setConn)
+      .then(async (c) => {
+        if (wantsTutorial(c.init)) {
+          const api = createMockApi(undefined, TUTORIAL_HOUSE);
+          setTut({ api, init: await api.init() });
+        }
+        setConn(c);
+      })
       .catch(() => setFailed(true));
   }, []);
   const begin = () => {
     if (!conn) return;
-    const { mood, bpm } = conn.init.knot;
+    const { mood, bpm } = (tut ?? conn).init.knot;
     audio.unlock(mood);
     audio.startMusic(mood, bpm);
     audio.chime();
     setTimeout(() => setIntro(false), 700);
   };
+  const finishTutorial = () => {
+    localStorage.setItem(TUTORIAL_KEY, '1');
+    if (conn) audio.startMusic(conn.init.knot.mood, conn.init.knot.bpm);
+    setTut(null);
+  };
+
   /** Replace the knot on screen with another day's; music follows the knot's mood and tempo. */
   const openDay = async (date: string): Promise<boolean> => {
     if (!conn) return false;
@@ -64,7 +90,9 @@ const App = () => {
   };
   return (
     <>
-      {conn ? (
+      {conn && tut ? (
+        <GameScreen key="tutorial" api={tut.api} init={tut.init} challenge={null} onOpenDay={openDay} tutorial={{ home: TUTORIAL_HOUSE.home, onDone: finishTutorial }} />
+      ) : conn ? (
         <GameScreen
           key={conn.init.knot.id}
           api={conn.api}

@@ -202,14 +202,15 @@ const attemptFor = (knotId: string, offset: number): AttemptSummary | null => {
   return saved ? (JSON.parse(saved) as AttemptSummary) : fakeAttempt(offset);
 };
 
-export const createMockApi = (date?: string): UnwindApi => {
+/** `override` plays a fixed knot (the first-launch tutorial) with a gentle tangle. */
+export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => {
   const params = mockParams();
   const today = todayUtc();
   const offset = date ? Math.min(ARCHIVE_DAYS - 1, Math.max(0, Math.round((Date.parse(today) - Date.parse(date)) / DAY_MS))) : 0;
-  const knot = knotForOffset(offset);
+  const knot = override ? { ...override, date: today } : knotForOffset(offset);
   const index = todaySeedIndex();
   const nextKnot = SEED_KNOTS[(index + 1) % SEED_KNOTS.length]!;
-  const scrambled = scrambleKnot(knot, knot.seed);
+  const scrambled = scrambleKnot(knot, knot.seed, override ? [3, 6] : undefined);
   const startCrossings = countCrossings(scrambled, knot.edges);
   const par = Math.max(6, Math.round(knot.home.length * 0.75));
   const STORE_KEY = `${STORE_KEY_BASE}-${knot.id}`;

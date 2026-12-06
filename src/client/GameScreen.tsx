@@ -11,6 +11,8 @@ import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
 import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SoundIcon, ThreadIcon } from './ui/icons';
 import { CalendarSheet } from './ui/calendar';
+import { GhostTouch, TutorialDone, TutorialStart } from './ui/Coach';
+import { countCrossings, type Pt } from '../shared/geometry';
 import { LeaderboardSheet, ShareSheet } from './ui/social';
 import { withArticle } from './ui/format';
 import { GuessSheet, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
@@ -35,9 +37,11 @@ type GameScreenProps = {
   challenge: ChallengeData | null;
   /** Swap in the knot of another day (from the calendar). Resolves false if it failed. */
   onOpenDay: (date: string) => Promise<boolean>;
+  /** First-launch tutorial round: home layout (known locally for the house) and the exit. */
+  tutorial?: { home: Pt[]; onDone: () => void } | undefined;
 };
 
-export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps) => {
+export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial }: GameScreenProps) => {
   const knot = init.knot;
   const themeName: ThemeName = preferredTheme();
   const theme = THEMES[themeName];
@@ -66,6 +70,9 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
   const [songOver, setSongOver] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [patchOn, setPatchOn] = useState(false);
+  // Tutorial coaching: 0 = show a drag, 1 = explain snapping, 2 = point at Guess.
+  const [coach, setCoach] = useState(0);
+  const [grabbed, setGrabbed] = useState(false);
   const tokenRef = useRef('');
   const songOverRef = useRef(false);
   const phaseRef = useRef<Phase>('intro');
@@ -189,6 +196,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
     return game.on((e: GameEvent) => {
       switch (e.type) {
         case 'grab':
+          setGrabbed(true);
           vibrate(6);
           pluckEdges(e.id, 0.28);
           break;
@@ -209,6 +217,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
           audio.setProgress(game.progress);
           setHud((h) => ({ ...h, crossings: e.count, progress: game.progress }));
           setBump((b) => b + 1);
+          setCoach((c) => Math.max(c, 1));
           break;
         case 'created':
           audio.pluck(2, { volume: 0.3, detuneCents: 40, pan: (e.at.x - 0.5) * 1.6 });
@@ -217,6 +226,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
           break;
         case 'settled':
           setHud((h) => ({ ...h, progress: game.progress }));
+          if (game.progress >= 0.3) setCoach((c) => Math.max(c, 2));
           audio.setProgress(game.progress);
           if (e.snapped) {
             audio.chime();
@@ -432,6 +442,30 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
   const canGuess = phase === 'play' && calledAt === null && hearts > 0;
 
   const showStart = phase === 'intro' || leaving;
+  // The one dot whose move home clears the most crossings: the ghost touch demonstrates it.
+  const demo = useMemo(() => {
+    if (!tutorial || phase !== 'play') return null;
+    const now = game.layout();
+    const base = countCrossings(now, game.edges);
+    let best: { id: number; gain: number } | null = null;
+    now.forEach((_, id) => {
+      if (knot.anchors.includes(id)) return;
+      const moved = now.map((p, i) => (i === id ? tutorial.home[id]! : p));
+      const gain = base - countCrossings(moved, game.edges);
+      if (!best || gain > best.gain) best = { id, gain };
+    });
+    const pick = best as { id: number; gain: number } | null;
+    return pick ? { from: now[pick.id]!, to: tutorial.home[pick.id]! } : null;
+  }, [tutorial, phase, game, knot.anchors]);
+  const coachText = !tutorial
+    ? null
+    : calledAt !== null
+      ? 'Now clear the last crossings to reveal it.'
+      : coach === 0
+        ? 'Drag a dot to clear the crossings.'
+        : coach === 1
+          ? 'The faint shape shows where the picture sits. Dots dropped close snap in.'
+          : 'Know what it is? Guess early for more points.';
   const hint = canGuess && hud.progress >= 0.25;
 
   return (
@@ -441,7 +475,12 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
       <main className={`stage is-${phase}`}>
         <header className="topbar">
           <div className="topbar-left fade-swap" key={phase === 'intro' ? 'brand' : 'knot'}>
-            {phase === 'intro' ? (
+            {tutorial && phase !== 'intro' ? (
+              <div className="knot-no">
+                <small>Tutorial</small>
+                <strong>How to play</strong>
+              </div>
+            ) : phase === 'intro' ? (
               <Lockup size={26} color="var(--on-bg)" />
             ) : (
               <div className="knot-no">
@@ -467,12 +506,17 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
                 ))}
               </span>
             ) : null}
-            {phase !== 'play' && phase !== 'reveal' && (
+            {tutorial && phase === 'play' && (
+              <button className="btn is-text is-on-bg" onClick={() => (audio.tap(), tutorial.onDone())}>
+                Skip
+              </button>
+            )}
+            {!tutorial && phase !== 'play' && phase !== 'reveal' && (
               <button className="icon-btn fade-swap" onClick={() => (audio.tap(), setCalendarOpen(true))} aria-label="Past knots">
                 <CalendarIcon />
               </button>
             )}
-            {phase !== 'play' && phase !== 'reveal' && (
+            {!tutorial && phase !== 'play' && phase !== 'reveal' && (
               <button className="icon-btn fade-swap" onClick={() => (audio.tap(), setBoardOpen(true))} aria-label="Leaderboard">
                 <BoardIcon />
               </button>
@@ -494,7 +538,10 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
         </Board>
 
         <section className="panel" aria-live="polite">
-          {showStart && (
+          {showStart && tutorial && (
+            <TutorialStart busy={busy} leaving={leaving} onBegin={() => void start('calm')} onSkip={() => (audio.tap(), tutorial.onDone())} />
+          )}
+          {showStart && !tutorial && (
             <StartCard
               init={init}
               onStart={(m) => void start(m)}
@@ -511,7 +558,8 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
               <p className="answer">{withArticle(solve.reveal.answer)}</p>
             </div>
           )}
-          {phase === 'result' && solve && (
+          {phase === 'result' && solve && tutorial && <TutorialDone answer={withArticle(solve.reveal.answer)} onDone={tutorial.onDone} />}
+          {phase === 'result' && solve && !tutorial && (
             <ResultCard
               init={init}
               solve={solve}
@@ -526,6 +574,11 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
           )}
           {phase === 'play' && !leaving && (
             <div className="play-controls">
+              {coachText && (
+                <p key={coachText} className="coach fade-swap" role="status">
+                  {coachText}
+                </p>
+              )}
               <div className="progress-line" aria-hidden="true">
                 <span>{Math.round(hud.progress * 100)}% unwound</span>
                 <span className="progress-track">
@@ -539,7 +592,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
                 )}
               </div>
               {canGuess ? (
-                <button className={`btn is-primary is-guess ${hint ? 'is-hint' : ''}`} onClick={() => (audio.tap(), setGuessOpen(true))}>
+                <button className={`btn is-primary is-guess ${hint ? 'is-hint' : ''} ${tutorial && coach >= 2 ? 'is-coached' : ''}`} onClick={() => (audio.tap(), setGuessOpen(true))}>
                   Guess
                 </button>
               ) : (
@@ -550,6 +603,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay }: GameScreenProps)
         </section>
       </main>
 
+      {demo && coach === 0 && !grabbed && <GhostTouch from={demo.from} to={demo.to} />}
       {patchOn && solve && (
         <LivingPatch reveal={solve.reveal} edges={outlineEdges} theme={theme} accent={knot.palette?.accent ?? '#F25A3C'} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
       )}

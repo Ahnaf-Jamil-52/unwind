@@ -5,7 +5,7 @@ async (page) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const out = [];
   for (let knot = 1; knot <= 5; knot++) {
-    await page.goto(`http://127.0.0.1:5173/game.html?reset=1&knot=${knot}`);
+    await page.goto(`http://127.0.0.1:5173/game.html?reset=1&tutorial=0&knot=${knot}`);
     await page.waitForTimeout(1200);
     // Tap through the opening scene.
     await page.locator('.intro').click();

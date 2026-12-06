@@ -636,7 +636,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 **M1 Shawki**
 - [x] Full art pass on every screen, five knots with their own palettes (light only: dark mode dropped)
 - [ ] Verlet rope strings with slack and tightening
-- [ ] Bloom, vignette breathing, dust particles, dot squash and glow
+- [x] Ambient life: breathing lamp light on the fabric (8 s), drifting dust motes, pin squash on drop, glow when a pin is sewn
 - [x] Reveal choreography (section 5.6): pins home, stitch-in outline, satin fill with needle glint, living 3D patch (replaces lanterns and watercolour)
 - [x] Song generator (seeded melody per mood) and beat grid
 - [x] Pad that fills with chord tones as progress rises, reverb, master limiter
@@ -695,7 +695,8 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 - [ ] Fix all polish issues from Ashfaq's review
 - [ ] Bundle size check (inline path under 150 KB gzipped), lazy loading verified
 - [ ] Final copy pass against the rules
-- [ ] Draw the remaining seed knots (to reach 30)
+- [x] Seed knots: 11 daily drawings (whale, bird, cat, sailboat, rocket, fish, tree, umbrella, mushroom, key, crown), all verified crossing-free
+- [ ] More seed knots toward 30 (lighthouse, teapot, snail, guitar, butterfly, owl, kite, turtle, anchor, cup...)
 
 **M2 Ashfaq**
 - [ ] Full device matrix pass (section 13.2), log results

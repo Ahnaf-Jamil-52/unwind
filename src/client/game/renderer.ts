@@ -63,6 +63,14 @@ export class BoardRenderer {
   private size = 0;
   private dpr = 1;
   private hoopLayer: HTMLCanvasElement | null = null;
+  /** Ambient life: a few dust motes drifting in the lamp light over the fabric. */
+  private motes = Array.from({ length: 14 }, (_, i) => ({
+    x: Math.random(),
+    y: Math.random(),
+    r: 0.0025 + Math.random() * 0.004,
+    s: 0.4 + Math.random() * 0.8,
+    p: i * 1.7,
+  }));
   private theme: Theme;
   private mood: Mood;
   private palette: KnotPalette | undefined;
@@ -234,6 +242,7 @@ export class BoardRenderer {
     const t = this.theme;
     const time = now / 1000;
     const calm = game.reducedMotion;
+    if (!calm && game.phase !== 'done') this.drawAmbient(time);
     const w = Math.max(2.4 * this.dpr, S * 0.0105);
     const revealT = game.revealT(now);
     const sc = this.scene;
@@ -582,7 +591,21 @@ export class BoardRenderer {
           pinAlpha = 1 - e;
           pop = 1 + k * 0.5;
         }
-        const r = base * (game.settled[i] ? 0.8 : 1) * (1 + lift * 0.22) * pop;
+        // Drop squash: the pin head flattens and springs back; a freshly sewn pin glows briefly.
+        const since = game.dropAt[i] === null ? Infinity : now - game.dropAt[i]!;
+        const sq = !calm && since < 320 ? Math.sin((since / 320) * Math.PI) * (1 - since / 320) : 0;
+        const r = base * (game.settled[i] ? 0.8 : 1) * (1 + lift * 0.22) * pop * (1 + sq * 0.25);
+        if (game.locked[i] && since < 900 && !game.reveal) {
+          const k = since / 900;
+          const glowR = r * (1.6 + k * 1.4);
+          const halo = g.createRadialGradient(p.x, p.y, r * 0.5, p.x, p.y, glowR);
+          halo.addColorStop(0, `rgba(141, 180, 222, ${0.55 * (1 - k)})`);
+          halo.addColorStop(1, 'rgba(141, 180, 222, 0)');
+          g.fillStyle = halo;
+          g.beginPath();
+          g.arc(p.x, p.y, glowR, 0, Math.PI * 2);
+          g.fill();
+        }
         g.globalAlpha = pinAlpha;
         // Shadow grows and drifts as the pin lifts.
         g.fillStyle = t.pinShadow;
@@ -626,6 +649,36 @@ export class BoardRenderer {
     }
 
     this.drawFx(game, now);
+  }
+
+  /** Breathing lamp light (an 8 s cycle) and dust motes over the fabric, clipped to the disc. */
+  private drawAmbient(time: number): void {
+    const g = this.ctx;
+    const S = this.S;
+    const c = S / 2;
+    const R = this.fabricR;
+    g.save();
+    g.beginPath();
+    g.arc(c, c, R * 1.02, 0, Math.PI * 2);
+    g.clip();
+    const breath = 0.5 + 0.5 * Math.sin((time * Math.PI * 2) / 8);
+    const lx = c - R * 0.35 + Math.sin(time * 0.11) * R * 0.08;
+    const ly = c - R * 0.4 + Math.cos(time * 0.09) * R * 0.06;
+    const lamp = g.createRadialGradient(lx, ly, 0, lx, ly, R * 1.3);
+    lamp.addColorStop(0, `rgba(255, 255, 255, ${0.1 + breath * 0.08})`);
+    lamp.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    g.fillStyle = lamp;
+    g.fillRect(c - R, c - R, R * 2, R * 2);
+    this.motes.forEach((m) => {
+      const x = c + (((m.x + time * 0.004 * m.s) % 1) - 0.5) * R * 2;
+      const y = c + (((m.y - time * 0.006 * m.s + 10) % 1) - 0.5) * R * 2 + Math.sin(time * 0.7 + m.p) * R * 0.02;
+      g.globalAlpha = 0.25 + 0.25 * Math.sin(time * 0.9 + m.p);
+      g.fillStyle = '#FFFFFF';
+      g.beginPath();
+      g.arc(x, y, m.r * S, 0, Math.PI * 2);
+      g.fill();
+    });
+    g.restore();
   }
 
   /** The song timer: an accent ring around the disc that runs out clockwise from the top. */

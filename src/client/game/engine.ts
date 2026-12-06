@@ -70,6 +70,8 @@ export class KnotGame {
   warmth = 0;
   /** When each pin's rescue hint started (ms), for the renderer. */
   hintAt: (number | null)[];
+  /** When each pin was last dropped or sewn (ms), for the squash and glow. */
+  dropAt: (number | null)[];
   private misses: number[];
   private peeked = new Set<number>();
   /** Pins the server told to glide home (locks and cascades). */
@@ -100,6 +102,7 @@ export class KnotGame {
     this.locked = this.nodes.map((_, i) => this.anchors.has(i));
     this.hintAt = this.nodes.map(() => null);
     this.misses = this.nodes.map(() => 0);
+    this.dropAt = this.nodes.map(() => null);
     this.crossing = analyzeCrossings(this.nodes, this.edges);
     this.startCrossings = knot.startCrossings || this.crossing.count;
     this.rememberCrossPoints();
@@ -270,6 +273,7 @@ export class KnotGame {
     this.warmth = 0;
     this.hot = false;
     this.fx.push({ kind: 'ripple', at: { ...n }, born: performance.now() });
+    this.dropAt[id] = performance.now();
     const h = this.homes[id];
     if (h && Math.hypot(n.x - h.x, n.y - h.y) < LOCK) {
       // Close enough: pulled in and sewn.
@@ -350,6 +354,7 @@ export class KnotGame {
         this.autoHome.delete(i);
         this.snapping.delete(i);
         this.fx.push({ kind: 'snap', at: { ...h }, born: performance.now() });
+        this.dropAt[i] = performance.now();
         moved = true;
         this.emit({ type: 'settled', id: i, snapped: true });
         continue;

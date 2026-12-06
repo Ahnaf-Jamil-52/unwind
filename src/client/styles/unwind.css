@@ -318,17 +318,17 @@ p, h1, h2 { margin: 0; }
 .card-head .mascot { flex: none; margin: -8px -6px -8px 0; }
 .mascot { overflow: visible; --mascot-mark: #F2B33D; }
 /* Breathing: a soft squash and stretch from her feet. */
-.mascot-all { transform-origin: 62px 110px; animation: mascot-breathe 2.8s ease-in-out infinite; }
-.mascot-shadow { transform-origin: 62px 113px; animation: mascot-shadow 2.8s ease-in-out infinite; }
-.mascot-head { transform-origin: 62px 84px; }
-.mascot-ear.is-left { transform-origin: 44px 36px; animation: mascot-ear 3.6s ease-in-out infinite; }
-.mascot-ear.is-right { transform-origin: 82px 36px; animation: mascot-ear-r 3.6s 0.25s ease-in-out infinite; }
+.mascot-all { transform-origin: 60px 110px; animation: mascot-breathe 2.8s ease-in-out infinite; }
+.mascot-shadow { transform-origin: 60px 113px; animation: mascot-shadow 2.8s ease-in-out infinite; }
+.mascot-head { transform-origin: 60px 84px; }
+.mascot-antenna { transform-origin: 62px 34px; animation: mascot-antenna 2.8s ease-in-out infinite; }
+.mascot-pompom { transform-origin: 83px 8px; animation: mascot-pompom 2.8s ease-in-out infinite; }
 .mascot-tail { transform-origin: 44px 88px; animation: mascot-tail 3.2s ease-in-out infinite; }
 .mascot-blink { transform-box: fill-box; transform-origin: center; animation: mascot-blink 4.6s infinite; }
-.mascot-marks { transform-origin: 104px 20px; animation: mascot-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both, mascot-twinkle 1.6s 520ms ease-in-out infinite; }
-.mascot-wave { transform-origin: 84px 100px; animation: mascot-wave 0.9s ease-in-out infinite; }
-.mascot-yarn { transform-origin: 92px 99px; animation: mascot-yarn 2.8s ease-in-out infinite; }
+.mascot-marks { transform-origin: 60px 30px; animation: mascot-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both, mascot-twinkle 1.6s 520ms ease-in-out infinite; }
+.mascot-yarn { transform-origin: 88px 101px; animation: mascot-yarn 2.8s ease-in-out infinite; }
 /* Moods change how she moves, not just her face. */
+.mascot.is-cheer .mascot-antenna { animation-duration: 0.9s; }
 .mascot.is-cheer .mascot-all { animation: mascot-hop 0.9s cubic-bezier(0.3, 0, 0.3, 1) infinite; }
 .mascot.is-cheer .mascot-shadow { animation: mascot-hop-shadow 0.9s cubic-bezier(0.3, 0, 0.3, 1) infinite; }
 .mascot.is-think .mascot-head { animation: mascot-tilt 2.6s ease-in-out infinite; }
@@ -344,17 +344,15 @@ p, h1, h2 { margin: 0; }
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.05); }
 }
-@keyframes mascot-ear {
-  0%, 70%, 100% { transform: rotate(0deg); }
-  78% { transform: rotate(-9deg); }
-  86% { transform: rotate(4deg); }
-  92% { transform: rotate(-2deg); }
+@keyframes mascot-antenna {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-7deg); }
+  60% { transform: rotate(5deg); }
 }
-@keyframes mascot-ear-r {
-  0%, 70%, 100% { transform: rotate(0deg); }
-  78% { transform: rotate(9deg); }
-  86% { transform: rotate(-4deg); }
-  92% { transform: rotate(2deg); }
+@keyframes mascot-pompom {
+  0%, 100% { transform: scale(1); }
+  30% { transform: scale(1.12, 0.9); }
+  60% { transform: scale(0.94, 1.08); }
 }
 @keyframes mascot-tail {
   0%, 100% { transform: rotate(0deg); }
@@ -371,10 +369,6 @@ p, h1, h2 { margin: 0; }
 @keyframes mascot-twinkle {
   0%, 100% { transform: scale(1) rotate(0deg); }
   50% { transform: scale(1.12) rotate(4deg); }
-}
-@keyframes mascot-wave {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(-22deg); }
 }
 @keyframes mascot-yarn {
   0%, 100% { transform: rotate(0deg); }

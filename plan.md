@@ -660,7 +660,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 - [x] Line icon set (no emojis); buttons never wrap
 - [x] Challenge a friend (share sheet deep link, head-to-head result), logged-out play, daily reminder switch, Join button, streak flair note, live player count
 - [x] Calendar of past knots
-- [x] Purl, the mascot: simple animated SVG yarn creature (droopy ears, scarf in the knot's colour), seven moods; in the tutorial coach bubble and on the start, tutorial and result cards
+- [x] Purl, the mascot: simple animated SVG yarn creature (oval head, yarn antenna with pom-pom, scarf in the knot's colour), seven moods; in the tutorial coach bubble and on the start, tutorial and result cards
 - [x] Background music raised about 5 dB after playtest feedback
 - [x] Responsive layout on phone, tablet and desktop with an automated overlap and wrap check (`tests/ui/layout-matrix.pw.js`)
 
@@ -815,7 +815,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 | 2026-12-05 | Buttons never wrap onto two lines. Each button uses an icon or text, not both by default: text for actions, icon-only for compact toolbar buttons (with aria-label), small icons only on meta labels. The layout matrix fails on any wrapped button | Shawki: no double-line buttons, and icon plus text everywhere is too much |
 | 2026-12-05 | Calendar of past knots, reachable before starting and after finishing; past plays never change the streak (spec 7.10c) | Shawki asked to pick past knots from a calendar; missed days become content instead of a lost streak |
 | 2026-12-05 | Knot maker form plus stitch editor approved for approved community members (on hold until the calendar ships) | Shawki approved; daily content made by the community is the most Reddity feature |
-| 2026-12-06 | Mascot Purl: one soft cream shape, two droopy ears, oval eyes, knitted scarf in the knot's accent, gold yarn ball. No blush, no extra body parts. Animated in CSS (breathing, blinking, ear wiggle, scarf sway, mood moves); still under reduced motion | Shawki asked for a simple, cute, animated avatar like the reference sheet; a human chibi and a busier version were rejected |
+| 2026-12-06 | Mascot Purl: wide oval head with a curly yarn antenna and gold pom-pom (a nod to Reddit, not a copy of Snoo, which is a Reddit trademark), little body, oval eyes, knitted scarf in the knot's accent, gold yarn ball. No blush, no extra body parts. Animated in CSS (breathing, blinking, ear wiggle, scarf sway, mood moves); still under reduced motion | Shawki asked for a simple, cute, animated avatar like the reference sheet; a human chibi and a busier version were rejected |
 
 ---
 

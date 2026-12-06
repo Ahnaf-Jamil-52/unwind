@@ -475,7 +475,8 @@ api.get('/wall/:knotId', async (c) => {
   const knotId = c.req.param('knotId');
   if (!validKnotId(knotId)) return fail(c, 400, 'bad knot id');
   const user = me();
-  if (user && !(await getAttempt(knotId, user))?.solved) return fail(c, 403, 'finish the knot first');
+  // The wall never shows the answer, so anyone who has played this knot may read it.
+  if (user && !(await getAttempt(knotId, user))) return fail(c, 403, 'play the knot first');
   return c.json<WallResponse>(await wallFor(knotId, user));
 });
 

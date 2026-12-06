@@ -657,7 +657,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 **M1 Shawki**
 - [x] Dropped: lanterns (replaced by the live player count)
 - [x] Crowd panel: "See details" holds the points breakdown and a chart of when Reddit called it (your band highlighted, average marked)
-- [ ] Heatmap time-lapse replay
+- [x] Heatmap time-lapse replay: looping 6 s crowd heat disc in result details (aggregated; `SolveResponse.crowdHeat`)
 - [x] Wrong-guess wall with one upvote per day, your own guesses tagged, teaser on the result card
 - [x] Streak sky: "Your sky" tab in the calendar sheet with streak, this week, and a twinkling constellation per solved knot (weekly freeze and milestones are server work)
 - [ ] ON HOLD: Knot maker for approved members: form (answer, aliases, near misses, palette, motion, mood) plus stitch editor (place, tie, undo, live crossing warning, preview, self-solve test, submit to the mod queue)

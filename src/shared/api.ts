@@ -161,6 +161,11 @@ export type SolveResponse = {
   streak: number;
   /** A flair newly earned with this solve (streak milestones 3, 7, 30), else null. */
   newFlair: string | null;
+  /**
+   * Crowd heatmap replay: where today's players dragged pins, aggregated (never individual).
+   * frames: a few snapshots over the round, each size x size values 0..1 (row major).
+   */
+  crowdHeat: { size: number; frames: number[][] } | null;
   /** The most common wrong guess today, for the teaser on the result card. */
   topWrongGuess: { guess: string; count: number } | null;
 };

@@ -232,6 +232,38 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
     entries.sort((a, b) => b.votes - a.votes);
     return { entries, votedFor };
   };
+  /** Preview heat: crowd drags flow from the tangle toward each pin's home over six snapshots. */
+  const heatFor = () => {
+    const size = 24;
+    const frames: number[][] = [];
+    const ease = (k: number) => 1 - Math.pow(1 - k, 2);
+    for (let f = 0; f < 6; f++) {
+      const grid = new Array<number>(size * size).fill(0);
+      knot.home.forEach((h, i) => {
+        if (knot.anchors.includes(i)) return;
+        const from = scrambled[i]!;
+        // Each pin's crowd path: from its tangled spot toward home, with some players wandering.
+        for (let s = 0; s < 5; s++) {
+          const k = Math.min(1, ease(f / 5) + ((i * 7 + s * 3) % 5) * 0.03);
+          const wob = Math.sin(i * 1.7 + s * 2.3) * 0.05 * (1 - k);
+          const x = from.x + (h.x - from.x) * k + wob;
+          const y = from.y + (h.y - from.y) * k - wob;
+          const gx = Math.floor(x * size);
+          const gy = Math.floor(y * size);
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++) {
+              const cx = gx + dx;
+              const cy = gy + dy;
+              if (cx < 0 || cy < 0 || cx >= size || cy >= size) continue;
+              grid[cy * size + cx]! += dx === 0 && dy === 0 ? 1 : 0.35;
+            }
+        }
+      });
+      const max = Math.max(...grid, 1);
+      frames.push(grid.map((v) => Math.round((v / max) * 100) / 100));
+    }
+    return { size, frames };
+  };
   const topWrong = () => {
     const base = WALL_GUESSES[knot.id.split('_').slice(0, 2).join('_')] ?? [];
     return base[0] ? { guess: base[0], count: 212 } : null;
@@ -363,7 +395,7 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
     solve: async (req): Promise<SolveResponse> => {
       const reveal = { answer: knot.answer, home: knot.home, regions: knot.regions, dots: knot.dots, motion: knot.motion, facing: knot.facing };
       if (mode === 'calm') {
-        return delay({ score: null, reveal, rank: null, percentile: null, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: 1205, streak: 5, newFlair: null, topWrongGuess: topWrong() });
+        return delay({ score: null, reveal, rank: null, percentile: null, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: 1205, streak: 5, newFlair: null, topWrongGuess: topWrong(), crowdHeat: heatFor() });
       }
       const guess = calledAtP === null ? 0 : Math.round(600 * Math.pow(1 - calledAtP, 1.2));
       const untangle = req.finishedInTime ? 250 : 0;
@@ -386,7 +418,7 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
       const percentile = Math.min(0.99, Math.max(0.05, score.total / 1000 + 0.15));
       // Preview: today's solve takes the streak from 4 to 5; pretend milestone 7 for the flair demo with ?flair=1.
       const newFlair = params.has('flair') ? '7 day streak' : null;
-      return delay({ score, reveal, rank: Math.max(1, Math.round((1 - percentile) * 1205)), percentile, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: 1205, streak: 5, newFlair, topWrongGuess: topWrong() });
+      return delay({ score, reveal, rank: Math.max(1, Math.round((1 - percentile) * 1205)), percentile, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: 1205, streak: 5, newFlair, topWrongGuess: topWrong(), crowdHeat: heatFor() });
     },
     share: async () => delay({ ok: true, text: 'shared' }),
     leaderboard: async (req): Promise<LeaderboardResponse> => {

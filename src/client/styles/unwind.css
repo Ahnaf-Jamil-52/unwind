@@ -875,6 +875,9 @@ p, h1, h2 { margin: 0; }
 .crowd-axis { position: relative; display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
 .crowd-you { position: absolute; top: 0; transform: translateX(-50%); color: var(--accent-card); font-weight: 800; }
 @keyframes bar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.replay { margin: var(--space-3) 0 0; display: grid; justify-items: center; gap: 6px; animation: fade-in 300ms ease both; }
+.replay canvas { border-radius: 50%; box-shadow: 0 4px 14px var(--shadow); }
+.replay figcaption { font-size: 12px; font-weight: 700; color: var(--text-muted); }
 /* Tomorrow teaser */
 .tomorrow { gap: 8px; }
 .result .meta.is-center { display: flex; flex-direction: column; align-items: center; gap: 2px; }

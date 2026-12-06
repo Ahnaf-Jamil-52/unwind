@@ -3,6 +3,7 @@ import type { ChallengeData, InitResponse, SolveResponse } from '../../shared/ap
 import { formatDate, pct, withArticle } from './format';
 import { Mascot, type MascotMood } from './Mascot';
 import { audio } from '../audio/engine';
+import { CrowdReplay } from './CrowdReplay';
 import { BellIcon, CalendarIcon, CloseIcon, GuessDot, UserIcon } from './icons';
 
 
@@ -358,6 +359,7 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
             </dl>
           )}
           {open && solve.guessHistogram.length === 10 && <CrowdChart hist={solve.guessHistogram} you={score.calledAtP} avg={solve.crowdAvgGuessP} />}
+          {open && solve.crowdHeat && <CrowdReplay heat={solve.crowdHeat} />}
         </>
       )}
 

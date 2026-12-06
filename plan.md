@@ -581,7 +581,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 **M1 Shawki**
 - [x] Board scene (Canvas 2D): hoop, fabric, threads, pins rendered from a knot fixture, responsive to viewport
 - [x] Input: drag with pointer events, touch and mouse, pin lifts under finger
-- [ ] Pinch-zoom and two-finger pan on phones
+- [x] Pinch-zoom and two-finger pan on phones (1x to 2.5x, one-finger pan while zoomed, double-tap reset, Ctrl+wheel on desktop, resets at the reveal)
 - [x] Live crossing visuals using the shared crossing counter (crossed threads dull and dashed with knot markers, free threads vivid)
 - [x] Emergence drift animation driven by `homes` from move-batch (with validation from shared geometry)
 - [x] Reveal: pins glide home and pop away, satin-stitch fill, answer and sewn label, lanterns

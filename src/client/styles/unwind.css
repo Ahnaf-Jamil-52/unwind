@@ -208,7 +208,9 @@ p, h1, h2 { margin: 0; }
   min-height: 0;
 }
 .board { position: relative; touch-action: none; }
-.board canvas { display: block; touch-action: none; cursor: grab; }
+.board canvas { display: block; touch-action: none; cursor: grab; transform-origin: 0 0; }
+/* While zoomed, the board clips to its circle so the zoomed fabric never spills over the page. */
+.board.is-zoomed { overflow: hidden; border-radius: 50%; }
 .board canvas.is-grabbing { cursor: grabbing; }
 
 .play-controls {

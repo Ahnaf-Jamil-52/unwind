@@ -17,26 +17,46 @@
     "dir": "dist/server",
     "entry": "index.cjs"
   },
+  "permissions": {
+    "redis": true,
+    "realtime": true,
+    "media": true,
+    "reddit": {
+      "enable": true,
+      "scope": "user",
+      "asUser": ["SUBMIT_COMMENT", "SUBSCRIBE_TO_SUBREDDIT"]
+    }
+  },
+  "scheduler": {
+    "tasks": {
+      "daily-post": {
+        "endpoint": "/internal/scheduler/daily-post",
+        "cron": "0 0 * * *"
+      },
+      "finalize-day": {
+        "endpoint": "/internal/scheduler/finalize-day",
+        "cron": "5 0 * * *"
+      },
+      "refresh-stats": {
+        "endpoint": "/internal/scheduler/refresh-stats",
+        "cron": "*/10 * * * *"
+      },
+      "daily-reminder": {
+        "endpoint": "/internal/scheduler/daily-reminder",
+        "cron": "0 15 * * *"
+      }
+    }
+  },
   "menu": {
     "items": [
       {
         "label": "Post today's knot",
-        "description": "unwind-knots",
+        "description": "Unwind: make sure today's knot is posted",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
-      },
-      {
-        "label": "Example form",
-        "description": "Show a simple form",
-        "location": "subreddit",
-        "forUserType": "moderator",
-        "endpoint": "/internal/menu/example-form"
       }
     ]
-  },
-  "forms": {
-    "exampleForm": "/internal/form/example-submit"
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"

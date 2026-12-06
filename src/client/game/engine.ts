@@ -5,7 +5,7 @@
 // finished picture always matches the drawing.
 
 import type { EdgeKind, Imprint, KnotReveal, MoveRecord, PublicKnot } from '../../shared/api';
-import { analyzeCrossings, crossPoint, type CrossingInfo, type Edge, type Pt } from '../../shared/geometry';
+import { analyzeCrossings, crossPoint, LOCK, type CrossingInfo, type Edge, type Pt } from '../../shared/geometry';
 
 export type Phase = 'intro' | 'play' | 'reveal' | 'done';
 
@@ -36,7 +36,7 @@ export type Fx =
 export const BOARD_LIMIT = 0.455;
 const SETTLE = 0.006;
 /** A pin dropped this close to its true place is pulled in and sewn (locked). Same radius on the server. */
-export const LOCK = 0.075;
+export { LOCK };
 /** Warmth fades to zero this far beyond the lock radius. */
 const WARM_RANGE = 0.32;
 /** Misses on one pin before its target is shown briefly. */

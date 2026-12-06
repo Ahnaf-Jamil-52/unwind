@@ -79,7 +79,7 @@ export const Board = ({ game, theme, mood, interactive, drawState, maxSize, chil
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const r = new BoardRenderer(canvas, theme, mood, game.knot.palette);
+    const r = new BoardRenderer(canvas, theme, mood);
     rendererRef.current = r;
     if (sizeRef.current) r.resize(sizeRef.current);
     let raf = 0;

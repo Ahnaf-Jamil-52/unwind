@@ -25,7 +25,7 @@ const openGame = (e: MouseEvent, api: UnwindApi) => {
 const Splash = ({ api, init }: { api: UnwindApi; init: InitResponse }) => {
   const theme = THEMES[preferredTheme()];
   const game = useMemo(() => new KnotGame(init.knot), [init.knot]);
-  useEffect(() => applyTheme(theme, init.knot.mood, init.knot.palette), [theme, init.knot.mood, init.knot.palette]);
+  useEffect(() => applyTheme(theme, init.knot.mood), [theme, init.knot.mood]);
   const done = init.attempt?.solved && init.attempt.mode === 'ranked';
   const noTimer = () => ({ timerFrac: null, timerUrgent: false, beatPhase: 0 });
   return (

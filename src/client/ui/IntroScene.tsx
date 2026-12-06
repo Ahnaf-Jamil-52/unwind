@@ -96,8 +96,9 @@ export const IntroScene = ({ ready, onBegin, reducedMotion }: Props) => {
       v: (Math.random() - 0.5) * 0.4,
     }));
     // Brand colours, constant across knots.
-    const cream = '#FFF4E4';
-    const accent = '#F25A3C';
+    // Brand palette on the light mist backdrop: an ink-teal thread and the coral pin.
+    const cream = '#1F6F6B';
+    const accent = '#E8634A';
     const sparks: { x: number; y: number; vx: number; vy: number; born: number }[] = [];
     const t0 = performance.now();
     let raf = 0;

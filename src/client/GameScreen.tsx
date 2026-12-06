@@ -5,7 +5,7 @@ import { audio } from './audio/engine';
 import { KnotGame, type GameEvent } from './game/engine';
 import type { DrawState } from './game/renderer';
 import type { UnwindApi } from './net/api';
-import { applyTheme, preferredTheme, prefersReducedMotion, THEMES, type ThemeName } from './theme/tokens';
+import { applyTheme, BRAND, preferredTheme, prefersReducedMotion, THEMES, type ThemeName } from './theme/tokens';
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
@@ -91,7 +91,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
     modeRef.current = mode;
   }, [phase, mode]);
 
-  useEffect(() => applyTheme(theme, knot.mood, knot.palette), [theme, knot.mood, knot.palette]);
+  useEffect(() => applyTheme(theme, knot.mood), [theme, knot.mood]);
   // Live presence: how many people have this knot open right now.
   useEffect(() => api.watchPresence(knot.id, setPlayingNow), [api, knot.id]);
   useEffect(() => {
@@ -614,7 +614,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
 
       {demo && coach === 0 && !grabbed && <GhostTouch from={demo.from} to={demo.to} />}
       {patchOn && solve && (
-        <LivingPatch reveal={solve.reveal} edges={outlineEdges} theme={theme} accent={knot.palette?.accent ?? '#F25A3C'} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
+        <LivingPatch reveal={solve.reveal} edges={outlineEdges} theme={theme} accent={BRAND.coral} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
       )}
       {guessOpen && (
         <GuessSheet

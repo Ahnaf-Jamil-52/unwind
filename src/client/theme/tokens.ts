@@ -138,7 +138,8 @@ export const prefersReducedMotion = (): boolean => {
 };
 
 /** Push the theme into CSS variables used by unwind.css. */
-export const applyTheme = (theme: Theme, mood: Mood, palette?: KnotPalette): void => {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const applyTheme = (theme: Theme, mood: Mood, _palette?: KnotPalette): void => {
   const linen = theme.name === 'linen';
   const vars: Record<string, string> = {
     '--table': theme.table,
@@ -165,7 +166,7 @@ export const applyTheme = (theme: Theme, mood: Mood, palette?: KnotPalette): voi
   };
   const root = document.documentElement;
   Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
-  const sc = sceneFor(mood, theme.name, palette);
+  const sc = sceneFor(mood, theme.name);
   const extra: Record<string, string> = {
     '--bg-top': sc.bgTop,
     '--bg-bottom': sc.bgBottom,
@@ -182,9 +183,9 @@ export const applyTheme = (theme: Theme, mood: Mood, palette?: KnotPalette): voi
     '--pin-heart': sc.pins[0]!,
     '--surface': linen ? '#FFF9F0' : shadeHex(BRAND.ink, 0.1),
     '--accent-hover': shadeHex(sc.accent, -0.08),
-    '--accent-card': palette?.surfaceAccent ?? sc.accent,
-    '--accent-card-ink': palette?.surfaceAccentInk ?? sc.accentInk,
-    '--on-bg-chip': 'rgba(255, 244, 228, 0.16)',
+    '--accent-card': sc.accent,
+    '--accent-card-ink': sc.accentInk,
+    '--on-bg-chip': linen ? 'rgba(255, 255, 255, 0.62)' : 'rgba(255, 244, 228, 0.16)',
     '--accent-hi': shade(sc.accent, 0.28),
     '--accent-glow': `${sc.accent}66`,
     '--accent-text': linen ? shade(sc.accent, -0.3) : shade(sc.accent, 0.15),
@@ -229,18 +230,25 @@ export type Scene = {
 };
 
 /** The four brand colours. Everything on screen is one of these or a tint or shade of one. */
+/**
+ * The one Unwind palette (locked 2026-12-06): calm, light, recognisable on every day.
+ * 60 mist and seafoam backdrop, 30 cream cards and fabric, 10 soft coral for actions and rewards.
+ * Low-saturation blue-greens read as calm; the single warm accent stands out where you act.
+ */
 export const BRAND = {
   ink: '#1B2238',
-  teal: '#1F8A8A',
-  coral: '#F25A3C',
+  teal: '#2A8B86',
+  coral: '#E8634A',
   cream: '#FFF4E4',
+  mist: '#EAF4F0',
+  seafoam: '#BFDDD4',
 } as const;
 
 const brandScene = (theme: ThemeName): Scene => {
   const { ink, teal, coral, cream } = BRAND;
   if (theme === 'linen') {
     return {
-      bgTop: shadeHex(teal, 0.12), bgBottom: shadeHex(teal, -0.42), gingham: 'rgba(255,255,255,0.08)', onBg: cream, onBgMuted: 'rgba(255,244,228,0.78)',
+      bgTop: BRAND.mist, bgBottom: BRAND.seafoam, gingham: 'rgba(27,34,56,0.035)', onBg: ink, onBgMuted: 'rgba(27,34,56,0.62)',
       fabric: cream,
       floss: [coral, teal, shadeHex(coral, 0.3), shadeHex(teal, -0.25), shadeHex(coral, -0.18), shadeHex(teal, 0.3)],
       pins: [coral, shadeHex(coral, -0.12)],
@@ -261,23 +269,9 @@ const brandScene = (theme: ThemeName): Scene => {
 /** Mood only changes the music; visuals always use the brand palette. */
 export const SCENES: Record<ThemeName, Scene> = { linen: brandScene('linen'), denim: brandScene('denim') };
 
-/** A knot's scene: its own backdrop, accent, pins and threads; neutrals stay the brand ink and cream. */
+/** Every knot wears the one brand palette (per-knot palettes were dropped on 2026-12-06 for recognition). */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const sceneFor = (_mood: Mood, theme: ThemeName, palette?: KnotPalette): Scene => {
-  const base = SCENES[theme];
-  if (!palette) return base;
-  const [a, b] = palette.threads;
-  return {
-    ...base,
-    bgTop: palette.backdrop[0],
-    bgBottom: palette.backdrop[1],
-    floss: [a, b, shadeHex(a, 0.3), shadeHex(b, -0.22), shadeHex(a, -0.18), shadeHex(b, 0.3)],
-    pins: [palette.surfaceAccent ?? palette.accent, shadeHex(palette.surfaceAccent ?? palette.accent, -0.14)],
-    accent: palette.accent,
-    accentInk: palette.accentInk,
-    tagEdge: shadeHex(palette.accent, -0.38),
-  };
-};
+export const sceneFor = (_mood: Mood, theme: ThemeName, _palette?: KnotPalette): Scene => SCENES[theme];
 
 /** Mix a hex colour toward white (amt > 0) or black (amt < 0). */
 function shadeHex(hex: string, amt: number): string {

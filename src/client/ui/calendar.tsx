@@ -1,6 +1,6 @@
 // Calendar of past knots. One job: pick a day and play it. Never shows an answer.
 
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ArchiveDay, ArchiveResponse } from '../../shared/api';
 import type { UnwindApi } from '../net/api';
 import { formatDate } from './format';
@@ -290,12 +290,6 @@ export const CalendarSheet = ({
                     <button
                       key={date}
                       className={cls}
-                      style={
-                        {
-                          '--day': day.accent,
-                          '--day-ink': day.accentInk,
-                        } as CSSProperties
-                      }
                       aria-label={`${formatDate(date)}, Knot No. ${day.number}, ${statusText(day)}`}
                       aria-pressed={date === selected}
                       onClick={() => setSelected(date)}

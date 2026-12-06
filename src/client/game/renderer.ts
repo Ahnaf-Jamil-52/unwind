@@ -63,6 +63,9 @@ export class BoardRenderer {
   private size = 0;
   private dpr = 1;
   private hoopLayer: HTMLCanvasElement | null = null;
+  /** Rope feel: each thread's middle is a small mass on a damped spring (verlet), in device px. */
+  private ropePos: (Pt | null)[] = [];
+  private ropePrev: (Pt | null)[] = [];
   /** Ambient life: a few dust motes drifting in the lamp light over the fabric. */
   private motes = Array.from({ length: 14 }, (_, i) => ({
     x: Math.random(),
@@ -350,15 +353,40 @@ export class BoardRenderer {
       const sewn = !!game.settled[ia] && !!game.settled[ib];
       const hot = game.drag === ia || game.drag === ib;
       const len = Math.hypot(b.x - a.x, b.y - a.y);
-      let cp = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      // Rest shape: free threads hang with gentle slack, crossed threads pull taut, sewn ones lie straight.
+      let target = mid;
       if (!crossed && !sewn) {
         const sway = calm ? 1 : 0.75 + 0.25 * Math.sin(time * 1.3 + idx * 1.7);
-        cp = { x: cp.x, y: cp.y + Math.min(len * 0.05, S * 0.012) * sway };
+        target = { x: mid.x, y: mid.y + Math.min(len * 0.06, S * 0.014) * sway };
       } else if (crossed && !calm) {
         const nx = -(b.y - a.y) / (len || 1);
         const ny = (b.x - a.x) / (len || 1);
         const j = Math.sin(time * 38 + idx * 3.1) * this.dpr * 0.7;
-        cp = { x: cp.x + nx * j, y: cp.y + ny * j };
+        target = { x: mid.x + nx * j, y: mid.y + ny * j };
+      }
+      let cp = target;
+      if (!calm && !sewn && game.phase === 'play') {
+        // Verlet step: the middle keeps some momentum and is pulled toward its rest point, so a
+        // thread lags behind a moving pin, swings and settles like yarn.
+        const pos = this.ropePos[idx] ?? target;
+        const prev = this.ropePrev[idx] ?? target;
+        const vx = (pos.x - prev.x) * 0.84;
+        const vy = (pos.y - prev.y) * 0.84;
+        const k = crossed ? 0.4 : 0.16;
+        const next = { x: pos.x + vx + (target.x - pos.x) * k, y: pos.y + vy + (target.y - pos.y) * k };
+        // Never let the middle wander far from the line (keeps crossings readable).
+        const lim = Math.max(len * 0.22, this.dpr * 6);
+        const ox = next.x - target.x;
+        const oy = next.y - target.y;
+        const o = Math.hypot(ox, oy);
+        const clamped = o > lim ? { x: target.x + (ox / o) * lim, y: target.y + (oy / o) * lim } : next;
+        this.ropePrev[idx] = pos;
+        this.ropePos[idx] = clamped;
+        cp = clamped;
+      } else {
+        this.ropePos[idx] = target;
+        this.ropePrev[idx] = target;
       }
       // The moment it is solved, every thread twangs like a plucked string and settles.
       if (game.reveal && revealT < 1.1 && !calm) {

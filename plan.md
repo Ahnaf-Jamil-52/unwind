@@ -648,7 +648,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 ### T3 Top-tier visuals and audio
 **M1 Shawki**
 - [x] Full art pass on every screen, five knots with their own palettes (light only: dark mode dropped)
-- [ ] Verlet rope strings with slack and tightening
+- [x] Rope threads: each thread middle is a damped verlet mass, so threads lag, swing and settle behind a moving pin; free threads hang slack, crossed threads pull taut and tremble (off under reduced motion)
 - [x] Ambient life: breathing lamp light on the fabric (8 s), drifting dust motes, pin squash on drop, glow when a pin is sewn
 - [x] Reveal choreography (section 5.6): pins home, stitch-in outline, satin fill with needle glint, living 3D patch (replaces lanterns and watercolour)
 - [x] Song generator (seeded melody per mood) and beat grid

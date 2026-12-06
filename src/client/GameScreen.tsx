@@ -614,7 +614,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
 
       {demo && coach === 0 && !grabbed && <GhostTouch from={demo.from} to={demo.to} />}
       {patchOn && solve && (
-        <LivingPatch reveal={solve.reveal} edges={outlineEdges} theme={theme} accent={BRAND.coral} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
+        <LivingPatch reveal={solve.reveal} edges={outlineEdges} theme={theme} accent={BRAND.ocean} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
       )}
       {guessOpen && (
         <GuessSheet

@@ -32,7 +32,7 @@ const spiralPath = (() => {
 
 type MarkProps = { size?: number; thread?: string; pin?: string; title?: string };
 
-export const BrandMark = ({ size = 40, thread = 'currentColor', pin = 'var(--accent, #F25A3C)', title }: MarkProps) => (
+export const BrandMark = ({ size = 40, thread = 'currentColor', pin = 'var(--accent, #2C7A86)', title }: MarkProps) => (
   <svg width={size} height={size} viewBox="0 0 48 48" role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
     <path d={spiralPath} fill="none" stroke={thread} strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
     <circle cx="41.5" cy="35.5" r="4.6" fill={pin} />

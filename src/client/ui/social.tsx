@@ -1,4 +1,4 @@
-// Share and leaderboard sheets. Minimal: one job per sheet, coral (knot accent) only on the main action.
+// Share and leaderboard sheets. Minimal: one job per sheet, the ocean accent only on the main action.
 
 import { useCallback, useEffect, useState } from 'react';
 import type { InitResponse, LeaderEntry, LeaderboardPeriod, LeaderboardResponse, LeaderboardScope, ScoreBreakdown } from '../../shared/api';

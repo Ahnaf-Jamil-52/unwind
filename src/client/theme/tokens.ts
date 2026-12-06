@@ -105,17 +105,18 @@ export const THEMES: Record<ThemeName, Theme> = {
 
 /**
  * Embroidery floss for the reveal, mapped onto the 4 brand colours (tints and shades only):
- * cool colours become teal, warm colours become coral, dark colours become ink.
+ * every colour name maps into the brand's blues and greens; dark colours become ink.
  */
 const flossPair = (base: string, theme: ThemeName): [string, string] =>
   theme === 'linen' ? [base, shadeHex(base, 0.22)] : [shadeHex(base, 0.15), shadeHex(base, 0.35)];
 export const FLOSS: Record<ThreadColor, Record<ThemeName, [string, string]>> = {
-  blue: { linen: flossPair('#1F8A8A', 'linen'), denim: flossPair('#1F8A8A', 'denim') },
-  sky: { linen: flossPair('#5FB7B2', 'linen'), denim: flossPair('#5FB7B2', 'denim') },
-  green: { linen: flossPair('#3D9E8F', 'linen'), denim: flossPair('#3D9E8F', 'denim') },
-  coral: { linen: flossPair('#F25A3C', 'linen'), denim: flossPair('#F25A3C', 'denim') },
-  rose: { linen: flossPair('#F58A70', 'linen'), denim: flossPair('#F58A70', 'denim') },
-  gold: { linen: flossPair('#F7A27E', 'linen'), denim: flossPair('#F7A27E', 'denim') },
+  // One family of soft blues and greens: every region colour name maps into it (no warm accents).
+  blue: { linen: flossPair('#4F97B8', 'linen'), denim: flossPair('#4F97B8', 'denim') },
+  sky: { linen: flossPair('#8CC3DA', 'linen'), denim: flossPair('#8CC3DA', 'denim') },
+  green: { linen: flossPair('#6FAE92', 'linen'), denim: flossPair('#6FAE92', 'denim') },
+  coral: { linen: flossPair('#5BA79B', 'linen'), denim: flossPair('#5BA79B', 'denim') },
+  rose: { linen: flossPair('#9CCBB4', 'linen'), denim: flossPair('#9CCBB4', 'denim') },
+  gold: { linen: flossPair('#A9D3C2', 'linen'), denim: flossPair('#A9D3C2', 'denim') },
   plum: { linen: flossPair('#3A4366', 'linen'), denim: flossPair('#8A93B8', 'denim') },
   ink: { linen: ['#1B2238', '#2A3354'], denim: ['#FFF4E4', '#FFFFFF'] },
 };
@@ -199,8 +200,8 @@ export const applyTheme = (theme: Theme, mood: Mood, _palette?: KnotPalette): vo
     '--text': linen ? BRAND.ink : BRAND.cream,
     '--text-muted': linen ? 'rgba(27, 34, 56, 0.66)' : 'rgba(255, 244, 228, 0.7)',
     '--focus': linen ? BRAND.ink : BRAND.cream,
-    '--blob-a': linen ? shadeHex(BRAND.teal, 0.35) : BRAND.teal,
-    '--blob-b': BRAND.coral,
+    '--blob-a': linen ? shadeHex(BRAND.ocean, 0.35) : BRAND.ocean,
+    '--blob-b': BRAND.sky,
     '--halo': linen ? 'rgba(255, 244, 228, 0.5)' : 'rgba(31, 138, 138, 0.35)',
   };
   Object.entries(extra).forEach(([k, v]) => root.style.setProperty(k, v));
@@ -232,37 +233,40 @@ export type Scene = {
 /** The four brand colours. Everything on screen is one of these or a tint or shade of one. */
 /**
  * The one Unwind palette (locked 2026-12-06): calm, light, recognisable on every day.
- * 60 mist and seafoam backdrop, 30 cream cards and fabric, 10 soft coral for actions and rewards.
- * Low-saturation blue-greens read as calm; the single warm accent stands out where you act.
+ * An analogous family of soft blues and greens, with ink (black) and white as the neutrals.
+ * No complementary clashes: the deeper ocean teal marks actions, everything else stays light.
  */
 export const BRAND = {
   ink: '#1B2238',
-  teal: '#2A8B86',
-  coral: '#E8634A',
-  cream: '#FFF4E4',
+  /** Deep ocean teal: primary actions, pins, the mascot's scarf. White text on it passes AA. */
+  ocean: '#2C7A86',
+  /** Thread colours: sky blue and sage green. */
+  sky: '#5FA8C8',
+  sage: '#76B596',
+  cream: '#FFF9F1',
   mist: '#EAF4F0',
-  seafoam: '#BFDDD4',
+  seafoam: '#C6E3DA',
 } as const;
 
 const brandScene = (theme: ThemeName): Scene => {
-  const { ink, teal, coral, cream } = BRAND;
+  const { ink, ocean, sky, sage, cream } = BRAND;
   if (theme === 'linen') {
     return {
       bgTop: BRAND.mist, bgBottom: BRAND.seafoam, gingham: 'rgba(27,34,56,0.035)', onBg: ink, onBgMuted: 'rgba(27,34,56,0.62)',
       fabric: cream,
-      floss: [coral, teal, shadeHex(coral, 0.3), shadeHex(teal, -0.25), shadeHex(coral, -0.18), shadeHex(teal, 0.3)],
-      pins: [coral, shadeHex(coral, -0.12)],
-      dull: '#A9A6A0', dullFibre: '#D6D2CB', knotMark: ink,
-      accent: coral, accentInk: '#FFFFFF', tagEdge: shadeHex(coral, -0.38),
+      floss: [sky, sage, shadeHex(sky, 0.25), shadeHex(sage, -0.18), shadeHex(sky, -0.18), shadeHex(sage, 0.25)],
+      pins: [ocean, shadeHex(ocean, -0.12)],
+      dull: '#AEB4B6', dullFibre: '#D7DBDB', knotMark: ink,
+      accent: ocean, accentInk: '#FFFFFF', tagEdge: shadeHex(ocean, -0.38),
     };
   }
   return {
     bgTop: shadeHex(ink, 0.14), bgBottom: shadeHex(ink, -0.45), gingham: 'rgba(255,255,255,0.05)', onBg: cream, onBgMuted: 'rgba(255,244,228,0.72)',
     fabric: shadeHex(ink, 0.1),
-    floss: [shadeHex(coral, 0.12), shadeHex(teal, 0.28), shadeHex(coral, 0.38), shadeHex(teal, 0.05), shadeHex(coral, -0.05), shadeHex(teal, 0.48)],
-    pins: [coral, shadeHex(coral, 0.2)],
+    floss: [shadeHex(sky, 0.12), shadeHex(sage, 0.28), shadeHex(sky, 0.38), shadeHex(sage, 0.05), shadeHex(sky, -0.05), shadeHex(sage, 0.48)],
+    pins: [ocean, shadeHex(ocean, 0.2)],
     dull: '#59607A', dullFibre: '#848BA6', knotMark: shadeHex(ink, -0.4),
-    accent: coral, accentInk: '#FFFFFF', tagEdge: shadeHex(coral, -0.42),
+    accent: ocean, accentInk: '#FFFFFF', tagEdge: shadeHex(ocean, -0.42),
   };
 };
 

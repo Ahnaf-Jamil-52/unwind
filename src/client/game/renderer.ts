@@ -583,7 +583,7 @@ export class BoardRenderer {
     this.drawFx(game, now);
   }
 
-  /** The song timer: a coral ring around the disc that runs out clockwise from the top. */
+  /** The song timer: an accent ring around the disc that runs out clockwise from the top. */
   private drawTimer(state: DrawState): void {
     const g = this.ctx;
     const S = this.S;

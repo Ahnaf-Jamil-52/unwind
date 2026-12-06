@@ -1,10 +1,11 @@
-// Settings: two switches and a way back into the tutorial. Saved on this device.
+// Settings: sound, music and motion switches, and a way back into the tutorial. Saved on this device.
 
 import { useState } from 'react';
 import { getPrefs, setPrefs, type Prefs } from '../prefs';
 import { prefersReducedMotion } from '../theme/tokens';
 import { CloseIcon } from './icons';
 import { Toggle } from './panels';
+import { audio } from '../audio/engine';
 
 type SettingsSheetProps = {
   onClose: () => void;
@@ -16,6 +17,7 @@ type SettingsSheetProps = {
 export const SettingsSheet = ({ onClose, onChange, onTutorial }: SettingsSheetProps) => {
   const [prefs, setLocal] = useState(getPrefs);
   const [motion, setMotion] = useState(prefersReducedMotion);
+  const [sound, setSound] = useState(() => !audio.muted);
   const update = (patch: Partial<Prefs>) => {
     const next = setPrefs(patch);
     setLocal(next);
@@ -30,6 +32,15 @@ export const SettingsSheet = ({ onClose, onChange, onTutorial }: SettingsSheetPr
         </button>
         <h2 id="settings-title">Settings</h2>
         <div className="settings-list">
+          <Toggle
+            on={sound}
+            label="Sound"
+            onChange={(v) => {
+              audio.setMuted(!v);
+              setSound(v);
+              if (v) audio.tap(0.2);
+            }}
+          />
           <Toggle on={prefs.music} label="Music" onChange={(v) => update({ music: v })} />
           <Toggle
             on={motion}

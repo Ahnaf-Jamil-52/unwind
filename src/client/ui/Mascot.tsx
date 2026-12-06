@@ -12,8 +12,8 @@ export type MascotMood =
 const LINE = '#3E2A2A';
 const FUR = '#FFF6E8';
 const MOUTH = '#E2574C';
-const YARN = '#8CC3DA';
-const YARN_LINE = '#4F97B8';
+const YARN = '#9CC3E6';
+const YARN_LINE = '#4A86BF';
 
 const scarf: CSSProperties = { fill: 'var(--accent-card, #7B3FA0)' };
 const stroke = {
@@ -130,7 +130,7 @@ const Mouth = ({ mood }: { mood: MascotMood }) => {
 
 /** Reaction marks, placed on the side away from the antenna. */
 const Marks = ({ mood }: { mood: MascotMood }) => {
-  const ink = 'var(--mascot-mark, #5FA8C8)';
+  const ink = 'var(--mascot-mark, #5E9BD1)';
   if (mood === 'cheer') {
     const star = (x: number, y: number, r: number) =>
       `M${x} ${y - r} L${x + r * 0.3} ${y - r * 0.3} L${x + r} ${y} L${x + r * 0.3} ${y + r * 0.3} L${x} ${y + r} L${x - r * 0.3} ${y + r * 0.3} L${x - r} ${y} L${x - r * 0.3} ${y - r * 0.3} Z`;

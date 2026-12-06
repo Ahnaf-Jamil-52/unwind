@@ -9,7 +9,7 @@ import { applyTheme, BRAND, preferredTheme, prefersReducedMotion, THEMES, type T
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
-import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SettingsIcon, SoundIcon, ThreadIcon } from './ui/icons';
+import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SettingsIcon, ThreadIcon } from './ui/icons';
 import { SettingsSheet } from './ui/settings';
 import { WallSheet } from './ui/wall';
 import { CalendarSheet } from './ui/calendar';
@@ -53,7 +53,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
   const [phase, setPhase] = useState<Phase>('intro');
   const [mode, setMode] = useState<Mode>('ranked');
   const [busy, setBusy] = useState(false);
-  const [muted, setMuted] = useState(audio.muted);
   const [hud, setHud] = useState({ crossings: game.crossings, progress: game.progress, timeLeft: knot.songSeconds });
   const [bump, setBump] = useState(0);
   const [hearts, setHearts] = useState(3);
@@ -117,8 +116,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
     const version = game.layoutVersion;
     try {
       const res = await api.moveBatch({ startToken: tokenRef.current, layout: game.layout(), movesSoFar: game.moves });
-      game.applyHomes(res.homes);
-      game.setImprint(res.imprint);
+      game.applyHomes(res.homes, true);
       sentVersion.current = version;
     } catch {
       // keep playing, retry on the next tick
@@ -195,7 +193,8 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
         audio.pluck(audio.degreeForLength(len), {
           volume,
           pan: (pa.x + pb.x - 1) * 0.9,
-          detuneCents: game.crossing.crossedEdges.has(i) ? 38 : 0,
+          // Crossed threads shimmer out of tune; the dragged pin's threads slide into tune as it nears home.
+          detuneCents: game.crossing.crossedEdges.has(i) ? 38 : id === game.drag && game.homes[id] ? (1 - game.warmth) * 32 : 0,
         });
       });
     };
@@ -214,6 +213,21 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
           }
           break;
         }
+        case 'peek':
+          // First grab of this pin: fetch its home so the warmth guide can work.
+          void api
+            .peek({ startToken: tokenRef.current, id: e.id })
+            .then((h) => game.applyHomes([h]))
+            .catch(() => undefined);
+          break;
+        case 'hot':
+          audio.chime();
+          vibrate(4);
+          break;
+        case 'hint':
+          audio.heartLost();
+          say('Here is where it belongs.', 'info');
+          break;
         case 'release':
           audio.thump(95, 0.07);
           void syncLayout();
@@ -223,7 +237,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
           audio.setProgress(game.progress);
           setHud((h) => ({ ...h, crossings: e.count, progress: game.progress }));
           setBump((b) => b + 1);
-          setCoach((c) => Math.max(c, 1));
           break;
         case 'created':
           audio.pluck(2, { volume: 0.3, detuneCents: 40, pan: (e.at.x - 0.5) * 1.6 });
@@ -232,6 +245,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
           break;
         case 'settled':
           setHud((h) => ({ ...h, progress: game.progress }));
+          if (e.snapped) setCoach((c) => Math.max(c, 1));
           if (game.progress >= 0.3) setCoach((c) => Math.max(c, 2));
           audio.setProgress(game.progress);
           if (e.snapped) {
@@ -242,7 +256,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
           break;
         case 'locked':
           audio.tap(0.12);
-          say('That pin is sewn in place. It shows you where the picture sits.');
+          say('That one is sewn in place.');
           break;
         case 'solved':
           setHud((h) => ({ ...h, crossings: 0, progress: 1 }));
@@ -250,7 +264,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
           break;
       }
     });
-  }, [game, finish, syncLayout, say]);
+  }, [game, finish, syncLayout, say, api]);
 
   const start = async (m: Mode) => {
     if (busy) return;
@@ -410,13 +424,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
     }
   };
 
-  const toggleSound = () => {
-    audio.unlock(knot.mood);
-    audio.setMuted(!muted);
-    setMuted(!muted);
-    if (muted) audio.tap(0.2);
-  };
-
   const drawState = useCallback((): DrawState => {
     const ranked = modeRef.current === 'ranked';
     const playing = phaseRef.current === 'play';
@@ -469,9 +476,9 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
     : calledAt !== null
       ? 'Now clear the last crossings to reveal it.'
       : coach === 0
-        ? 'Drag a dot to clear the crossings.'
+        ? 'Drag a dot. It glows brighter as it nears its home.'
         : coach === 1
-          ? 'The faint shape shows where the picture sits. Dots dropped close snap in.'
+          ? 'Drop it close and it sews in. The picture grows stitch by stitch.'
           : 'Know what it is? Guess early for more points.';
   const hint = canGuess && hud.progress >= 0.25;
 
@@ -488,7 +495,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
                 <strong>How to play</strong>
               </div>
             ) : phase === 'intro' ? (
-              <Lockup size={26} color="var(--on-bg)" />
+              <Lockup size={26} color="var(--accent)" />
             ) : (
               <div className="knot-no">
                 <small>{mode === 'calm' ? 'Calm' : init.isToday ? 'Daily' : shortDate(knot.date)}</small>
@@ -528,14 +535,11 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
                 <BoardIcon />
               </button>
             )}
-            {phase !== 'play' && phase !== 'reveal' && (
-              <button className="icon-btn fade-swap" onClick={() => (audio.swish(), setSettingsOpen(true))} aria-label="Settings">
+            {phase !== 'reveal' && (
+              <button className="icon-btn" onClick={() => (audio.swish(), setSettingsOpen(true))} aria-label="Settings">
                 <SettingsIcon />
               </button>
             )}
-            <button className="icon-btn" onClick={toggleSound} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} aria-pressed={!muted}>
-              <SoundIcon muted={muted} />
-            </button>
           </div>
         </header>
 

@@ -38,7 +38,7 @@ const Splash = ({ api, init }: { api: UnwindApi; init: InitResponse }) => {
         </div>
         <div className="splash-info">
           <h1 className="splash-brand">
-            <Lockup size={40} color="var(--on-bg)" />
+            <Lockup size={40} color="var(--accent)" />
           </h1>
           <p className="splash-line">Every knot hides a little wonder.</p>
           <p className="splash-meta">

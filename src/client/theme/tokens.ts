@@ -105,18 +105,18 @@ export const THEMES: Record<ThemeName, Theme> = {
 
 /**
  * Embroidery floss for the reveal, mapped onto the 4 brand colours (tints and shades only):
- * every colour name maps into the brand's blues and greens; dark colours become ink.
+ * every colour name maps into the brand's blues; dark colours become ink.
  */
 const flossPair = (base: string, theme: ThemeName): [string, string] =>
   theme === 'linen' ? [base, shadeHex(base, 0.22)] : [shadeHex(base, 0.15), shadeHex(base, 0.35)];
 export const FLOSS: Record<ThreadColor, Record<ThemeName, [string, string]>> = {
-  // One family of soft blues and greens: every region colour name maps into it (no warm accents).
-  blue: { linen: flossPair('#4F97B8', 'linen'), denim: flossPair('#4F97B8', 'denim') },
-  sky: { linen: flossPair('#8CC3DA', 'linen'), denim: flossPair('#8CC3DA', 'denim') },
-  green: { linen: flossPair('#6FAE92', 'linen'), denim: flossPair('#6FAE92', 'denim') },
-  coral: { linen: flossPair('#5BA79B', 'linen'), denim: flossPair('#5BA79B', 'denim') },
-  rose: { linen: flossPair('#9CCBB4', 'linen'), denim: flossPair('#9CCBB4', 'denim') },
-  gold: { linen: flossPair('#A9D3C2', 'linen'), denim: flossPair('#A9D3C2', 'denim') },
+  // One family of soft blues: every region colour name maps into it.
+  blue: { linen: flossPair('#4A86BF', 'linen'), denim: flossPair('#4A86BF', 'denim') },
+  sky: { linen: flossPair('#9CC3E6', 'linen'), denim: flossPair('#9CC3E6', 'denim') },
+  green: { linen: flossPair('#6E9FD2', 'linen'), denim: flossPair('#6E9FD2', 'denim') },
+  coral: { linen: flossPair('#5A8FC6', 'linen'), denim: flossPair('#5A8FC6', 'denim') },
+  rose: { linen: flossPair('#A9C8EA', 'linen'), denim: flossPair('#A9C8EA', 'denim') },
+  gold: { linen: flossPair('#B8D3EE', 'linen'), denim: flossPair('#B8D3EE', 'denim') },
   plum: { linen: flossPair('#3A4366', 'linen'), denim: flossPair('#8A93B8', 'denim') },
   ink: { linen: ['#1B2238', '#2A3354'], denim: ['#FFF4E4', '#FFFFFF'] },
 };
@@ -233,28 +233,28 @@ export type Scene = {
 /** The four brand colours. Everything on screen is one of these or a tint or shade of one. */
 /**
  * The one Unwind palette (locked 2026-12-06): calm, light, recognisable on every day.
- * An analogous family of soft blues and greens, with ink (black) and white as the neutrals.
- * No complementary clashes: the deeper ocean teal marks actions, everything else stays light.
+ * A single family of soft blues, with ink (black) and white as the neutrals (no greens, no warm accents).
+ * The deeper calm blue marks actions and the logo; everything else stays light and quiet.
  */
 export const BRAND = {
   ink: '#1B2238',
-  /** Deep ocean teal: primary actions, pins, the mascot's scarf. White text on it passes AA. */
-  ocean: '#2C7A86',
-  /** Thread colours: sky blue and sage green. */
-  sky: '#5FA8C8',
-  sage: '#76B596',
+  /** Deep calm blue: primary actions, pins, the logo, the mascot's scarf. White text on it passes AA. */
+  ocean: '#2D6A9F',
+  /** Thread colours: sky blue and periwinkle haze. */
+  sky: '#5E9BD1',
+  haze: '#8DB4DE',
   cream: '#FFF9F1',
-  mist: '#EAF4F0',
-  seafoam: '#C6E3DA',
+  mist: '#DCE9F5',
+  seafoam: '#A9C6E2', // backdrop bottom (a soft blue despite the name)
 } as const;
 
 const brandScene = (theme: ThemeName): Scene => {
-  const { ink, ocean, sky, sage, cream } = BRAND;
+  const { ink, ocean, sky, haze, cream } = BRAND;
   if (theme === 'linen') {
     return {
       bgTop: BRAND.mist, bgBottom: BRAND.seafoam, gingham: 'rgba(27,34,56,0.035)', onBg: ink, onBgMuted: 'rgba(27,34,56,0.62)',
       fabric: cream,
-      floss: [sky, sage, shadeHex(sky, 0.25), shadeHex(sage, -0.18), shadeHex(sky, -0.18), shadeHex(sage, 0.25)],
+      floss: [sky, haze, shadeHex(sky, 0.25), shadeHex(haze, -0.18), shadeHex(sky, -0.18), shadeHex(haze, 0.25)],
       pins: [ocean, shadeHex(ocean, -0.12)],
       dull: '#AEB4B6', dullFibre: '#D7DBDB', knotMark: ink,
       accent: ocean, accentInk: '#FFFFFF', tagEdge: shadeHex(ocean, -0.38),
@@ -263,7 +263,7 @@ const brandScene = (theme: ThemeName): Scene => {
   return {
     bgTop: shadeHex(ink, 0.14), bgBottom: shadeHex(ink, -0.45), gingham: 'rgba(255,255,255,0.05)', onBg: cream, onBgMuted: 'rgba(255,244,228,0.72)',
     fabric: shadeHex(ink, 0.1),
-    floss: [shadeHex(sky, 0.12), shadeHex(sage, 0.28), shadeHex(sky, 0.38), shadeHex(sage, 0.05), shadeHex(sky, -0.05), shadeHex(sage, 0.48)],
+    floss: [shadeHex(sky, 0.12), shadeHex(haze, 0.28), shadeHex(sky, 0.38), shadeHex(haze, 0.05), shadeHex(sky, -0.05), shadeHex(haze, 0.48)],
     pins: [ocean, shadeHex(ocean, 0.2)],
     dull: '#59607A', dullFibre: '#848BA6', knotMark: shadeHex(ink, -0.4),
     accent: ocean, accentInk: '#FFFFFF', tagEdge: shadeHex(ocean, -0.42),

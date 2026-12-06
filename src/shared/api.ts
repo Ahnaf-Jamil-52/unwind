@@ -97,10 +97,22 @@ export type MoveBatchRequest = { startToken: string; layout: Pt[]; movesSoFar: n
 export type MoveBatchResponse = {
   crossings: number;
   p: number;
-  /** Homes of pins that are free, or dropped close to their true place (they snap in). */
+  /**
+   * Pins the server sews home: dropped within LOCK (0.075) of their home, or every neighbour already
+   * sewn (a cascade). The client glides them in and locks them.
+   */
   homes: { id: number; x: number; y: number }[];
+  /** Retired (the silhouette gave the picture away); always null now. */
   imprint: Imprint | null;
 };
+
+/**
+ * POST /api/attempt/peek: the home of one pin, asked the first time the player picks it up, so the
+ * game can glow warmer as they near it. The server records every peek: scoring progress is
+ * max(share of pins sewn home, 0.5 x share of pins peeked), so fetching every home never pays.
+ */
+export type PeekRequest = { startToken: string; id: number };
+export type PeekResponse = { id: number; x: number; y: number };
 
 export type GuessRequest = { startToken: string; text: string; layout: Pt[] };
 export type GuessResponse = {

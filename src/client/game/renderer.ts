@@ -520,6 +520,51 @@ export class BoardRenderer {
       g.restore();
     }
 
+    if (game.phase === 'play') {
+      // Rescue: a soft dashed target ring where a struggling pin belongs, for about two seconds.
+      game.hintAt.forEach((at, i) => {
+        const h = game.homes[i];
+        if (at === null || !h || game.locked[i]) return;
+        const k = (now - at) / 2200;
+        if (k >= 1) return;
+        const p = this.px(h);
+        const pulse = 0.5 + 0.5 * Math.sin(k * Math.PI * 6);
+        g.save();
+        g.globalAlpha = (1 - k) * 0.9;
+        g.strokeStyle = sc.accent;
+        g.lineWidth = this.dpr * 2.2;
+        g.setLineDash([this.dpr * 4, this.dpr * 4]);
+        g.beginPath();
+        g.arc(p.x, p.y, S * 0.03 * (1 + pulse * 0.25), 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+      });
+      // Warmth: a halo around the dragged pin, faint and small when far, full and bright when close.
+      if (game.drag >= 0 && game.homes[game.drag]) {
+        const p = nodes[game.drag]!;
+        const wk = game.warmth;
+        const r = S * 0.03 * (1 + wk * 1.1);
+        const halo = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+        halo.addColorStop(0, `rgba(94, 155, 209, ${0.08 + 0.5 * wk})`);
+        halo.addColorStop(0.6, `rgba(141, 180, 222, ${0.05 + 0.3 * wk})`);
+        halo.addColorStop(1, 'rgba(141, 180, 222, 0)');
+        g.fillStyle = halo;
+        g.beginPath();
+        g.arc(p.x, p.y, r, 0, Math.PI * 2);
+        g.fill();
+        if (wk > 0.85) {
+          const beat = 0.5 + 0.5 * Math.sin(now / 90);
+          g.strokeStyle = sc.accent;
+          g.globalAlpha = 0.5 + beat * 0.4;
+          g.lineWidth = this.dpr * 2;
+          g.beginPath();
+          g.arc(p.x, p.y, r * (0.72 + beat * 0.06), 0, Math.PI * 2);
+          g.stroke();
+          g.globalAlpha = 1;
+        }
+      }
+    }
+
     // Pins are pulled out one by one and fly up off the fabric.
     const pinsGone = game.reveal ? revealT > 0.9 + nodes.length * 0.04 + 0.6 : false;
     if (!pinsGone) {
@@ -557,8 +602,8 @@ export class BoardRenderer {
         g.beginPath();
         g.ellipse(p.x - r * 0.36, p.y - r * 0.42, r * 0.22, r * 0.15, -0.6, 0, Math.PI * 2);
         g.fill();
-        if (game.anchors.has(i)) {
-          // Sewn in place: a small cross stitch over the pin head.
+        if (game.locked[i] && !game.reveal) {
+          // Sewn in place (anchors and every pin brought home): a small cross stitch over the pin head.
           g.strokeStyle = t.name === 'linen' ? 'rgba(27,34,56,0.85)' : 'rgba(255,244,228,0.9)';
           g.lineWidth = Math.max(1.4 * this.dpr, r * 0.28);
           g.lineCap = 'round';

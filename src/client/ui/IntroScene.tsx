@@ -1,7 +1,8 @@
 // Opening scene, shown on every visit.
-// A single tangled thread breathes in the middle of the screen, then untangles and coils itself
-// into the brand mark; the pin drops onto its end with a bounce and a ring; the wordmark rises
-// letter by letter; the tagline follows; then "Tap anywhere to begin". That tap also unlocks
+// Three blue threads (deep, sky, haze) draw themselves in and tangle over soft drifting light. The
+// companions loosen and float away while the ocean thread pulls tight and coils into the logo,
+// shedding glowing dust; the pin drops with a squash and two ripples; the wordmark comes into
+// focus letter by letter; the tagline follows; then "Tap anywhere to begin". That tap also unlocks
 // audio (browsers require a gesture), starts the music, and lifts the scene away.
 
 import { useEffect, useRef, useState } from 'react';
@@ -14,7 +15,7 @@ type Props = {
   reducedMotion: boolean;
 };
 
-const N = 140;
+const N = 160;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const easeInOut = (k: number) => {
   const t = clamp(k, 0, 1);
@@ -54,7 +55,7 @@ export const IntroScene = ({ ready, onBegin, reducedMotion }: Props) => {
 
   useEffect(() => {
     if (reducedMotion) return;
-    const timers = [setTimeout(() => setStage(1), 1900), setTimeout(() => setStage(2), 2500), setTimeout(() => setStage(3), 3100)];
+    const timers = [setTimeout(() => setStage(1), 2150), setTimeout(() => setStage(2), 2750), setTimeout(() => setStage(3), 3350)];
     return () => timers.forEach(clearTimeout);
   }, [reducedMotion]);
 
@@ -77,171 +78,202 @@ export const IntroScene = ({ ready, onBegin, reducedMotion }: Props) => {
     window.addEventListener('resize', resize);
 
     const target = resample(markPoints(80, 16), N);
-    const seed = Math.random() * 10;
-    // A tangle: a smooth closed scribble from summed sines, wandering around the centre.
-    const tangleAt = (i: number, t: number) => {
+    // One palette of blues: the deep blue thread becomes the logo; sky and haze keep it company, then float away.
+    const OCEAN = '#2D6A9F';
+    const SKY = '#5E9BD1';
+    const HAZE = '#8DB4DE';
+    const threads = [
+      { color: OCEAN, phase: 0, main: true, out: { x: 0, y: 0 } },
+      { color: SKY, phase: 2.1, main: false, out: { x: -1, y: -0.55 } },
+      { color: HAZE, phase: 4.2, main: false, out: { x: 1, y: 0.6 } },
+    ];
+    // A loose, living tangle for each thread: summed sines, slowly turning.
+    const tangleAt = (i: number, t: number, phase: number) => {
       const u = (i / N) * Math.PI * 2;
-      const wob = t * 0.6;
-      const x = Math.sin(u * 3 + seed) * 0.55 + Math.sin(u * 7 + seed * 2 + wob) * 0.3 + Math.sin(u * 13 + wob * 1.7) * 0.12;
-      const y = Math.cos(u * 4 + seed * 3) * 0.5 + Math.cos(u * 9 + seed + wob * 1.3) * 0.32 + Math.sin(u * 11 + wob) * 0.12;
-      return { x, y };
+      const w = t * 0.55 + phase;
+      return {
+        x: Math.sin(u * 2 + phase) * 0.5 + Math.sin(u * 5 + w) * 0.27 + Math.sin(u * 9 - w * 1.3) * 0.1,
+        y: Math.cos(u * 3 + phase * 1.7) * 0.46 + Math.cos(u * 6 - w) * 0.25 + Math.sin(u * 10 + w * 0.8) * 0.1,
+      };
     };
-    type Fibre = { x: number; y: number; r: number; a: number; s: number; v: number };
-    const fibres: Fibre[] = Array.from({ length: 22 }, () => ({
+    // Soft out-of-focus light drifting behind everything, for depth.
+    const bokeh = Array.from({ length: 10 }, (_, i) => ({
       x: Math.random(),
       y: Math.random(),
-      r: 10 + Math.random() * 18,
-      a: Math.random() * Math.PI * 2,
-      s: 0.2 + Math.random() * 0.5,
-      v: (Math.random() - 0.5) * 0.4,
+      r: 40 + Math.random() * 110,
+      s: 0.3 + Math.random() * 0.7,
+      // Always lighter than the backdrop, so the bokeh reads as light, never as smudges.
+      c: i % 2 === 0 ? '255,255,255' : '232,242,252',
     }));
-    // Brand colours, constant across knots.
-    // Brand palette on the light mist backdrop: an ocean thread and pin, sky-blue sparks.
-    const cream = '#2C7A86';
-    const accent = '#5FA8C8';
-    const sparks: { x: number; y: number; vx: number; vy: number; born: number }[] = [];
+    const dust: { x: number; y: number; vx: number; vy: number; born: number; c: string; r: number }[] = [];
     const t0 = performance.now();
     let raf = 0;
+
+    const smooth = (pts: { x: number; y: number }[], count: number, dx = 0, dy = 0) => {
+      if (count < 2) return;
+      g.beginPath();
+      g.moveTo(pts[0]!.x + dx, pts[0]!.y + dy);
+      for (let i = 1; i < count - 1; i++) {
+        const mx = (pts[i]!.x + pts[i + 1]!.x) / 2;
+        const my = (pts[i]!.y + pts[i + 1]!.y) / 2;
+        g.quadraticCurveTo(pts[i]!.x + dx, pts[i]!.y + dy, mx + dx, my + dy);
+      }
+      g.lineTo(pts[count - 1]!.x + dx, pts[count - 1]!.y + dy);
+      g.stroke();
+    };
+    /** A yarn strand: soft cast shadow, the colour, then a twisted ply highlight. */
+    const strand = (pts: { x: number; y: number }[], count: number, color: string, lw: number, alpha: number) => {
+      if (alpha <= 0.01) return;
+      g.save();
+      g.globalAlpha = alpha;
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.lineWidth = lw;
+      g.shadowColor = 'rgba(27, 34, 56, 0.22)';
+      g.shadowBlur = lw * 1.4;
+      g.shadowOffsetY = lw * 0.45;
+      g.strokeStyle = color;
+      smooth(pts, count);
+      g.shadowColor = 'transparent';
+      g.lineWidth = lw * 0.3;
+      g.setLineDash([lw * 0.55, lw * 0.85]);
+      g.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+      smooth(pts, count, -lw * 0.12, -lw * 0.14);
+      g.restore();
+    };
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const t = reducedMotion ? 10 : (now - t0) / 1000;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, W, H);
+      const cx = W / 2;
+      const cy = H * 0.4;
 
-      // Drifting loose fibres in the background.
-      fibres.forEach((f) => {
-        const fx = ((f.x + t * 0.01 * f.s) % 1) * W;
-        const fy = ((f.y - t * 0.006 * f.s + 1) % 1) * H;
-        const ang = f.a + t * f.v;
-        g.strokeStyle = cream;
-        g.globalAlpha = 0.12;
-        g.lineWidth = 1.6;
-        g.lineCap = 'round';
+      // Depth: a gentle light in the middle and slow bokeh.
+      const glow = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.6);
+      glow.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+      glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      g.fillStyle = glow;
+      g.fillRect(0, 0, W, H);
+      bokeh.forEach((b) => {
+        const x = ((b.x + Math.sin(t * 0.05 * b.s + b.r) * 0.04) % 1) * W;
+        const y = ((b.y - t * 0.008 * b.s + 1) % 1) * H;
+        const rg = g.createRadialGradient(x, y, 0, x, y, b.r);
+        rg.addColorStop(0, `rgba(${b.c}, 0.34)`);
+        rg.addColorStop(1, `rgba(${b.c}, 0)`);
+        g.fillStyle = rg;
         g.beginPath();
-        g.moveTo(fx - Math.cos(ang) * f.r, fy - Math.sin(ang) * f.r);
-        g.quadraticCurveTo(fx + Math.sin(ang) * f.r * 0.5, fy - Math.cos(ang) * f.r * 0.5, fx + Math.cos(ang) * f.r, fy + Math.sin(ang) * f.r);
-        g.stroke();
-      });
-      g.globalAlpha = 1;
-
-      // Exit: the mark spins up and the scene lifts away.
-      const leaveK = leaveAt.current === null ? 0 : clamp((now - leaveAt.current) / 650, 0, 1);
-
-      const size = Math.min(W, H) * (W > H ? 0.26 : 0.42) * (1 + leaveK * 0.4);
-      const ox = W / 2 - size / 2 + size * 0.02;
-      const oy = H * 0.42 - size / 2;
-      const span = Math.min(W, H) * 0.34;
-      const pts: { x: number; y: number }[] = [];
-      const spin = t * 0.9;
-      const pulse = 1 + Math.sin(t * 7) * 0.05 * clamp(1 - t / 1.2, 0, 1);
-      for (let i = 0; i < N; i++) {
-        const tg = tangleAt(i, t);
-        const rx = (tg.x * Math.cos(spin) - tg.y * Math.sin(spin)) * pulse;
-        const ry = (tg.x * Math.sin(spin) + tg.y * Math.cos(spin)) * pulse;
-        const from = { x: W / 2 + rx * span, y: H * 0.42 + ry * span };
-        const to = { x: ox + (target[i]!.x / 48) * size, y: oy + (target[i]!.y / 48) * size };
-        // Untangle from the tail end inward, so it reads like the thread being pulled straight.
-        const delay = 0.55 + ((N - 1 - i) / N) * 0.55;
-        const k = easeInOut((t - delay) / 0.85);
-        pts.push({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k });
-      }
-      const settle = clamp((t - 1.6) / 0.4, 0, 1);
-      // Tension release: sparks fly off the thread while it pulls straight.
-      if (t > 0.6 && t < 1.7 && Math.random() < 0.9) {
-        const p = pts[Math.floor(Math.random() * N)]!;
-        sparks.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 220, vy: (Math.random() - 0.5) * 220, born: t });
-      }
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const sp = sparks[i]!;
-        const age = t - sp.born;
-        if (age > 0.7) {
-          sparks.splice(i, 1);
-          continue;
-        }
-        const k = age / 0.7;
-        g.fillStyle = i % 3 === 0 ? accent : cream;
-        g.globalAlpha = (1 - k) * 0.9;
-        g.beginPath();
-        g.arc(sp.x + sp.vx * age, sp.y + sp.vy * age + 60 * age * age, 2.6 * (1 - k * 0.6), 0, Math.PI * 2);
+        g.arc(x, y, b.r, 0, Math.PI * 2);
         g.fill();
-      }
-      g.globalAlpha = 1;
-      // A soft bloom of light behind the mark when the pin lands.
-      const flash = clamp((t - 1.95) / 1.1, 0, 1);
-      if (flash > 0 && flash < 1) {
-        const cx = ox + size / 2;
-        const cy = oy + size / 2;
-        const rad = size * (0.6 + flash * 1.4);
-        const bloom = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
-        bloom.addColorStop(0, `rgba(255,244,228,${0.35 * (1 - flash)})`);
-        bloom.addColorStop(1, 'rgba(255,244,228,0)');
-        g.fillStyle = bloom;
-        g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
-      }
+      });
+
+      const leaveK = leaveAt.current === null ? 0 : clamp((now - leaveAt.current) / 650, 0, 1);
+      const size = Math.min(W, H) * (W > H ? 0.26 : 0.42);
+      const ox = cx - size / 2 + size * 0.02;
+      const oy = cy - size / 2;
+      const span = Math.min(W, H) * 0.3;
+      const spin = t * 0.5;
+      // Act 1: threads draw themselves in. Act 2: companions float away, the ocean thread coils into the mark.
+      const drawIn = easeInOut(t / 1.0);
+      const breathe = t > 2.6 ? 1 + Math.sin((t - 2.6) * 1.6) * 0.012 : 1;
+
       g.save();
       if (leaveK > 0) {
-        g.translate(W / 2, H * 0.42);
-        g.rotate(-leaveK * 0.6);
-        g.translate(-W / 2, -H * 0.42);
+        g.translate(cx, cy);
+        g.scale(1 + leaveK * 0.25, 1 + leaveK * 0.25);
+        g.translate(-cx, -cy);
         g.globalAlpha = 1 - leaveK;
       }
-      // Thread: soft shadow, then the strand itself.
-      const line = (dx: number, dy: number) => {
-        g.beginPath();
-        g.moveTo(pts[0]!.x + dx, pts[0]!.y + dy);
-        for (let i = 1; i < N - 1; i++) {
-          const mx = (pts[i]!.x + pts[i + 1]!.x) / 2;
-          const my = (pts[i]!.y + pts[i + 1]!.y) / 2;
-          g.quadraticCurveTo(pts[i]!.x + dx, pts[i]!.y + dy, mx + dx, my + dy);
+      let mainPts: { x: number; y: number }[] = [];
+      threads.forEach((th, ti) => {
+        const pts: { x: number; y: number }[] = [];
+        const away = th.main ? 0 : easeInOut((t - 1.0 - ti * 0.12) / 0.9);
+        for (let i = 0; i < N; i++) {
+          const tg = tangleAt(i, t, th.phase);
+          const rx = tg.x * Math.cos(spin + ti) - tg.y * Math.sin(spin + ti);
+          const ry = tg.x * Math.sin(spin + ti) + tg.y * Math.cos(spin + ti);
+          const loosen = 1 + away * 0.9;
+          let x = cx + rx * span * loosen + th.out.x * away * span * 1.1;
+          let y = cy + ry * span * loosen + th.out.y * away * span * 1.1;
+          if (th.main) {
+            const to = { x: ox + (target[i]!.x / 48) * size, y: oy + (target[i]!.y / 48) * size };
+            // Pulled straight from the tail end inward, so it reads like a thread being drawn tight.
+            const delay = 1.0 + ((N - 1 - i) / N) * 0.6;
+            const k = easeInOut((t - delay) / 0.8);
+            x = x + (to.x - x) * k;
+            y = y + (to.y - y) * k;
+            x = cx + (x - cx) * breathe;
+            y = cy + (y - cy) * breathe;
+          }
+          pts.push({ x, y });
         }
-        g.lineTo(pts[N - 1]!.x + dx, pts[N - 1]!.y + dy);
-        g.stroke();
-      };
-      const lw = Math.max(3, size * 0.075 * (0.6 + 0.4 * settle));
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      g.lineWidth = lw;
-      g.strokeStyle = 'rgba(0,0,0,0.16)';
-      line(2, 4);
-      g.strokeStyle = cream;
-      line(0, 0);
-      // Ply highlight.
-      g.lineWidth = lw * 0.32;
-      g.setLineDash([lw * 0.6, lw * 0.9]);
-      g.strokeStyle = 'rgba(255,255,255,0.55)';
-      line(-lw * 0.12, -lw * 0.12);
-      g.setLineDash([]);
+        if (th.main) mainPts = pts;
+        const settle = th.main ? clamp((t - 1.6) / 0.5, 0, 1) : 0;
+        const lw = Math.max(3, size * (th.main ? 0.05 + 0.025 * settle : 0.042));
+        strand(pts, Math.max(2, Math.floor(drawIn * N)), th.color, lw, th.main ? 1 : 1 - away);
+      });
 
-      // The pin drops onto the end with a bounce and a ring.
-      const pinK = clamp((t - 1.55) / 0.5, 0, 1);
-      if (pinK > 0) {
-        const px = ox + (MARK_PIN.x / 48) * size;
-        const py = oy + (MARK_PIN.y / 48) * size;
-        const drop = (1 - easeOutBack(pinK)) * -size * 0.5;
-        const r = (MARK_PIN.r / 48) * size;
-        g.fillStyle = 'rgba(0,0,0,0.18)';
-        g.beginPath();
-        g.ellipse(px + 2, py + 4, r * (0.6 + 0.4 * pinK), r * 0.5 * (0.6 + 0.4 * pinK), 0, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = accent;
-        g.beginPath();
-        g.arc(px, py + drop, r, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.6)';
-        g.beginPath();
-        g.arc(px - r * 0.35, py + drop - r * 0.35, r * 0.3, 0, Math.PI * 2);
-        g.fill();
-        const ringK = clamp((t - 1.95) / 0.7, 0, 1);
-        if (ringK > 0 && ringK < 1) {
-          g.strokeStyle = accent;
-          g.globalAlpha = (1 - ringK) * (1 - leaveK);
-          g.lineWidth = 2.5;
-          g.beginPath();
-          g.arc(px, py, r + ringK * size * 0.35, 0, Math.PI * 2);
-          g.stroke();
-          g.globalAlpha = 1 - leaveK;
+      // Soft glowing dust lifts off while the knot lets go.
+      if (!reducedMotion && t > 1.0 && t < 2.0 && mainPts.length && Math.random() < 0.55) {
+        const p = mainPts[Math.floor(Math.random() * N)]!;
+        dust.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 40, vy: -20 - Math.random() * 30, born: t, c: Math.random() < 0.5 ? SKY : HAZE, r: 2.5 + Math.random() * 2.5 });
+      }
+      for (let i = dust.length - 1; i >= 0; i--) {
+        const d = dust[i]!;
+        const age = t - d.born;
+        if (age > 1.6) {
+          dust.splice(i, 1);
+          continue;
         }
+        const k = age / 1.6;
+        g.save();
+        g.globalAlpha = Math.sin(k * Math.PI) * 0.85;
+        g.fillStyle = d.c;
+        g.shadowColor = d.c;
+        g.shadowBlur = 10;
+        g.beginPath();
+        g.arc(d.x + d.vx * age, d.y + d.vy * age, d.r * (1 - k * 0.4), 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+
+      // The pin drops onto the thread's end: squash on landing, two soft ripples.
+      const pinK = clamp((t - 1.85) / 0.55, 0, 1);
+      if (pinK > 0) {
+        const px = cx + (ox + (MARK_PIN.x / 48) * size - cx) * breathe;
+        const py = cy + (oy + (MARK_PIN.y / 48) * size - cy) * breathe;
+        const r = (MARK_PIN.r / 48) * size * 1.05;
+        const drop = (1 - easeOutBack(pinK)) * -size * 0.55;
+        const land = clamp((t - 2.25) / 0.25, 0, 1);
+        const squash = land > 0 && land < 1 ? 1 - Math.sin(land * Math.PI) * 0.18 : 1;
+        [0, 0.22].forEach((delay) => {
+          const ringK = clamp((t - 2.25 - delay) / 0.9, 0, 1);
+          if (ringK <= 0 || ringK >= 1) return;
+          g.strokeStyle = OCEAN;
+          g.globalAlpha = (1 - ringK) * 0.55 * (1 - leaveK);
+          g.lineWidth = 2;
+          g.beginPath();
+          g.arc(px, py, r + easeInOut(ringK) * size * 0.42, 0, Math.PI * 2);
+          g.stroke();
+        });
+        g.globalAlpha = 1 - leaveK;
+        g.save();
+        g.translate(px, py + drop);
+        g.scale(1 / squash, squash);
+        g.shadowColor = 'rgba(27, 34, 56, 0.25)';
+        g.shadowBlur = r * 1.2;
+        g.shadowOffsetY = r * 0.5;
+        g.fillStyle = OCEAN;
+        g.beginPath();
+        g.arc(0, 0, r, 0, Math.PI * 2);
+        g.fill();
+        g.shadowColor = 'transparent';
+        g.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        g.beginPath();
+        g.arc(-r * 0.34, -r * 0.34, r * 0.28, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
       }
       g.restore();
     };

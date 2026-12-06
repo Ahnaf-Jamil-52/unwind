@@ -1,6 +1,8 @@
 import { connectRealtime } from '@devvit/web/client';
 import type {
   AcceptChallengeRequest,
+  PeekRequest,
+  PeekResponse,
   WallResponse,
   ArchiveResponse,
   NotificationsRequest,
@@ -29,6 +31,7 @@ export type UnwindApi = {
   init(): Promise<InitResponse>;
   start(req: StartRequest): Promise<StartResponse>;
   moveBatch(req: MoveBatchRequest): Promise<MoveBatchResponse>;
+  peek(req: PeekRequest): Promise<PeekResponse>;
   guess(req: GuessRequest): Promise<GuessResponse>;
   solve(req: SolveRequest): Promise<SolveResponse>;
   share(knotId: string): Promise<ShareResponse>;
@@ -63,6 +66,7 @@ const serverApi: UnwindApi = {
   init: () => json<InitResponse>('/api/init'),
   start: (req) => json<StartResponse>('/api/attempt/start', req),
   moveBatch: (req) => json<MoveBatchResponse>('/api/attempt/move-batch', req),
+  peek: (req) => json<PeekResponse>('/api/attempt/peek', req),
   guess: (req) => json<GuessResponse>('/api/guess', req),
   solve: (req) => json<SolveResponse>('/api/attempt/solve', req),
   share: (knotId) => json<ShareResponse>('/api/share', { knotId }),

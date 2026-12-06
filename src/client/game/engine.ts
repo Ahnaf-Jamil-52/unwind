@@ -1,7 +1,11 @@
 // Game state and rules for one knot. Rendering and sound subscribe to its events.
+// Rules (revised 2026-12-06, plan.md 4.5c): every pin has one true home. Dragging shows warmth as you
+// near it; dropping close sews it in for good; after a few misses its target flashes; a pin whose
+// neighbours are all sewn glides home by itself. The knot is solved when every pin is home, so the
+// finished picture always matches the drawing.
 
 import type { EdgeKind, Imprint, KnotReveal, MoveRecord, PublicKnot } from '../../shared/api';
-import { analyzeCrossings, crossPoint, isNodeFree, progressOf, type CrossingInfo, type Edge, type Pt } from '../../shared/geometry';
+import { analyzeCrossings, crossPoint, type CrossingInfo, type Edge, type Pt } from '../../shared/geometry';
 
 export type Phase = 'intro' | 'play' | 'reveal' | 'done';
 
@@ -13,6 +17,12 @@ export type GameEvent =
   | { type: 'created'; at: Pt; count: number }
   | { type: 'settled'; id: number; snapped: boolean }
   | { type: 'locked'; id: number }
+  /** The client needs this pin's home (first grab): ask the server. */
+  | { type: 'peek'; id: number }
+  /** Warmth crossed into "hot" while dragging (close to home). */
+  | { type: 'hot'; id: number }
+  /** Rescue: after a few misses the pin's target briefly shows. */
+  | { type: 'hint'; id: number }
   | { type: 'solved' };
 
 export type Fx =
@@ -25,8 +35,12 @@ export type Fx =
 /** Radius (normalised, from the disc center) pins are kept inside. */
 export const BOARD_LIMIT = 0.455;
 const SETTLE = 0.006;
-/** A pin dropped this close to its true place clicks into it. */
-const SNAP = 0.08;
+/** A pin dropped this close to its true place is pulled in and sewn (locked). Same radius on the server. */
+export const LOCK = 0.075;
+/** Warmth fades to zero this far beyond the lock radius. */
+const WARM_RANGE = 0.32;
+/** Misses on one pin before its target is shown briefly. */
+const RESCUE_AFTER = 3;
 
 export class KnotGame {
   readonly knot: PublicKnot;
@@ -50,6 +64,17 @@ export class KnotGame {
   revealStart = 0;
   fx: Fx[] = [];
   reducedMotion = false;
+  /** Sewn pins: anchors from the start, then every pin that reaches home. Locked pins never move. */
+  locked: boolean[];
+  /** 0..1 closeness of the dragged pin to its home (0 when unknown or far). */
+  warmth = 0;
+  /** When each pin's rescue hint started (ms), for the renderer. */
+  hintAt: (number | null)[];
+  private misses: number[];
+  private peeked = new Set<number>();
+  /** Pins the server told to glide home (locks and cascades). */
+  private autoHome = new Set<number>();
+  private hot = false;
 
   layoutVersion = 0;
   /** When the finished embroidery peeled off the fabric to come alive (ms), or null. */
@@ -72,6 +97,9 @@ export class KnotGame {
     this.settled = this.nodes.map((_, i) => this.anchors.has(i));
     this.anchors.forEach((i) => (this.homes[i] = { ...this.nodes[i]! }));
     this.lift = this.nodes.map(() => 0);
+    this.locked = this.nodes.map((_, i) => this.anchors.has(i));
+    this.hintAt = this.nodes.map(() => null);
+    this.misses = this.nodes.map(() => 0);
     this.crossing = analyzeCrossings(this.nodes, this.edges);
     this.startCrossings = knot.startCrossings || this.crossing.count;
     this.rememberCrossPoints();
@@ -86,14 +114,14 @@ export class KnotGame {
     this.listeners.forEach((l) => l(e));
   }
 
-  /** Same measure the server scores guesses with: crossings cleared, or pins placed home. */
+  /** Share of movable pins sewn home: the picture you have uncovered. */
   get progress(): number {
     const movable = this.nodes.length - this.anchors.size;
     let placed = 0;
-    this.settled.forEach((s, i) => {
-      if (s && !this.anchors.has(i)) placed++;
+    this.locked.forEach((l, i) => {
+      if (l && !this.anchors.has(i)) placed++;
     });
-    return Math.max(progressOf(this.crossing.count, this.startCrossings), movable > 0 ? placed / movable : 0);
+    return movable > 0 ? placed / movable : 1;
   }
 
   /** Where threads currently cross (normalised coords). */
@@ -135,7 +163,10 @@ export class KnotGame {
       this.emit({ type: 'cleared', at: cleared, count: this.crossing.count });
     }
     if (created) this.emit({ type: 'created', at: created, count: this.crossing.count });
-    if (this.crossing.count === 0 && prev.count > 0) this.emit({ type: 'solved' });
+  }
+
+  private checkSolved(): void {
+    if (this.phase === 'play' && this.locked.every(Boolean)) this.emit({ type: 'solved' });
   }
 
   begin(): void {
@@ -147,19 +178,22 @@ export class KnotGame {
     return performance.now() - this.t0;
   }
 
-  /** Server sent a sharper silhouette of the hidden drawing. */
-  setImprint(imprint: Imprint | null): void {
-    if (!imprint) return;
-    if (!this.imprint || imprint.level > this.imprint.level) {
-      this.imprint = imprint;
-      this.imprintAt = performance.now();
-    }
-  }
+  /** The silhouette was retired (it gave the picture away); kept as a no-op for older servers. */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  setImprint(_imprint: Imprint | null): void {}
 
-  /** Server told us where these free pins live. */
-  applyHomes(list: { id: number; x: number; y: number }[]): void {
+  /**
+   * Homes from the server. auto = glide home and sew in (a lock the server confirmed, or a cascade:
+   * every neighbour already sewn). Otherwise the home only powers the warmth guide.
+   */
+  applyHomes(list: { id: number; x: number; y: number }[], auto = false): void {
     list.forEach((h) => {
-      if (h.id >= 0 && h.id < this.homes.length) this.homes[h.id] = { x: h.x, y: h.y };
+      if (h.id < 0 || h.id >= this.homes.length) return;
+      this.homes[h.id] = { x: h.x, y: h.y };
+      if (auto && !this.locked[h.id] && h.id !== this.drag) {
+        this.autoHome.add(h.id);
+        this.snapping.add(h.id);
+      }
     });
   }
 
@@ -188,11 +222,17 @@ export class KnotGame {
     if (this.phase !== 'play') return false;
     const id = this.hitTest(p, radius);
     if (id < 0) return false;
-    if (this.anchors.has(id)) {
+    if (this.locked[id]) {
       this.emit({ type: 'locked', id });
       return false;
     }
     this.drag = id;
+    this.warmth = 0;
+    this.hot = false;
+    if (!this.homes[id] && !this.peeked.has(id)) {
+      this.peeked.add(id);
+      this.emit({ type: 'peek', id });
+    }
     this.dragStart = { ...this.nodes[id]! };
     this.grabOffset = { x: this.nodes[id]!.x - p.x, y: this.nodes[id]!.y - p.y };
     this.emit({ type: 'grab', id });
@@ -204,6 +244,14 @@ export class KnotGame {
     const next = this.clamp({ x: p.x + this.grabOffset.x, y: p.y + this.grabOffset.y });
     this.nodes[this.drag] = next;
     this.settled[this.drag] = false;
+    const h = this.homes[this.drag];
+    if (h) {
+      const d = Math.hypot(next.x - h.x, next.y - h.y);
+      this.warmth = Math.max(0, Math.min(1, 1 - (d - LOCK) / WARM_RANGE));
+      const hotNow = d < LOCK * 1.25;
+      if (hotNow && !this.hot) this.emit({ type: 'hot', id: this.drag });
+      this.hot = hotNow;
+    }
     this.recompute();
     this.emit({ type: 'drag', id: this.drag });
   }
@@ -219,7 +267,23 @@ export class KnotGame {
     }
     this.drag = -1;
     this.dragStart = null;
+    this.warmth = 0;
+    this.hot = false;
     this.fx.push({ kind: 'ripple', at: { ...n }, born: performance.now() });
+    const h = this.homes[id];
+    if (h && Math.hypot(n.x - h.x, n.y - h.y) < LOCK) {
+      // Close enough: pulled in and sewn.
+      this.autoHome.add(id);
+      this.snapping.add(id);
+      this.misses[id] = 0;
+    } else if (moved) {
+      this.misses[id]! += 1;
+      if (h && this.misses[id]! >= RESCUE_AFTER) {
+        this.misses[id] = 0;
+        this.hintAt[id] = performance.now();
+        this.emit({ type: 'hint', id });
+      }
+    }
     this.emit({ type: 'release', id, moved });
   }
 
@@ -266,49 +330,40 @@ export class KnotGame {
 
     if (this.phase !== 'play') return;
 
-    // Emergence: pins whose home we know drift home. Free pins drift gently; a pin dropped
-    // near its true place clicks in. Neither ever adds a crossing.
+    // Pins the game has decided are home glide in quickly and are sewn. Nothing else moves by itself.
     let moved = false;
-    for (let i = 0; i < this.nodes.length; i++) {
-      if (i === this.drag || this.anchors.has(i)) continue;
+    for (const i of [...this.autoHome]) {
+      if (i === this.drag || this.locked[i]) {
+        this.autoHome.delete(i);
+        continue;
+      }
       const h = this.homes[i];
       if (!h) continue;
       const n = this.nodes[i]!;
       const dx = h.x - n.x;
       const dy = h.y - n.y;
       const d = Math.hypot(dx, dy);
-      if (d < SETTLE) {
-        if (!this.settled[i]) {
-          this.nodes[i] = { ...h };
-          this.settled[i] = true;
-          moved = true;
-          const snapped = this.snapping.has(i);
-          this.snapping.delete(i);
-          if (snapped) this.fx.push({ kind: 'snap', at: { ...h }, born: performance.now() });
-          this.emit({ type: 'settled', id: i, snapped });
-        }
+      if (d < SETTLE || this.reducedMotion) {
+        this.nodes[i] = { ...h };
+        this.settled[i] = true;
+        this.locked[i] = true;
+        this.autoHome.delete(i);
+        this.snapping.delete(i);
+        this.fx.push({ kind: 'snap', at: { ...h }, born: performance.now() });
+        moved = true;
+        this.emit({ type: 'settled', id: i, snapped: true });
         continue;
       }
-      this.settled[i] = false;
-      const near = d < SNAP;
-      const free = isNodeFree(this.nodes, this.edges, i);
-      if (!near && !free) continue;
-      if (near) this.snapping.add(i);
-      const rate = near ? 14 : 2.6;
-      const speed = this.reducedMotion ? 1 : Math.max(0.05, d * rate) * dt;
-      const step = Math.min(d, speed);
-      const prev = this.nodes[i]!;
+      const step = Math.min(d, Math.max(0.05, d * 14) * dt);
       this.nodes[i] = { x: n.x + (dx / d) * step, y: n.y + (dy / d) * step };
-      // A near pin always clicks home: its true place belongs to the drawing, which has no crossings.
-      const ok = near || isNodeFree(this.nodes, this.edges, i);
-      if (ok) moved = true;
-      else {
-        this.nodes[i] = prev;
-        this.snapping.delete(i);
-      }
+      moved = true;
     }
-    if (moved) this.recompute();
+    if (moved) {
+      this.recompute();
+      this.checkSolved();
+    }
   }
+
 
   setReducedMotion(v: boolean): void {
     this.reducedMotion = v;

@@ -309,7 +309,7 @@ p, h1, h2 { margin: 0; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .card-head > :first-child { min-width: 0; }
 .card-head .mascot { flex: none; margin: -8px -6px -8px 0; }
-.mascot { overflow: visible; --mascot-mark: #5FA8C8; }
+.mascot { overflow: visible; --mascot-mark: #5E9BD1; }
 /* Breathing: a soft squash and stretch from her feet. */
 .mascot-all { transform-origin: 60px 110px; animation: mascot-breathe 2.8s ease-in-out infinite; }
 .mascot-shadow { transform-origin: 60px 113px; animation: mascot-shadow 2.8s ease-in-out infinite; }
@@ -459,8 +459,8 @@ p, h1, h2 { margin: 0; }
 /* A ring that breathes around Guess; shadow only, so the button never moves under a tap. */
 .btn.is-coached { animation: coach-ring 1.8s ease-out infinite; }
 @keyframes coach-ring {
-  0% { box-shadow: 0 0 0 0 rgba(44, 122, 134, 0.5); }
-  100% { box-shadow: 0 0 0 14px rgba(44, 122, 134, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(45, 106, 159, 0.5); }
+  100% { box-shadow: 0 0 0 14px rgba(45, 106, 159, 0); }
 }
 .btn.is-on-bg { color: var(--on-bg); min-height: 44px; padding: 0 var(--space-3); }
 .actions.is-single { grid-template-columns: 1fr; }
@@ -919,7 +919,7 @@ p, h1, h2 { margin: 0; }
   inset: 0;
   z-index: 50;
   /* The opening is the brand palette: mist to seafoam, ink and ocean teal. */
-  background: linear-gradient(180deg, #EAF4F0 0%, #BFDDD4 100%);
+  background: linear-gradient(180deg, #DCE9F5 0%, #A9C6E2 100%);
   cursor: pointer;
   transition: opacity 650ms var(--ease-out);
 }
@@ -945,15 +945,17 @@ p, h1, h2 { margin: 0; }
   font-size: clamp(48px, 12vmin, 96px);
   letter-spacing: -0.03em;
   line-height: 1;
-  color: #1B2238;
+  /* One colour for the whole logo. */
+  color: #2D6A9F;
 }
 .intro-word > span {
   display: inline-block;
   opacity: 0;
-  transform: translateY(28px) scale(0.9);
-  transition: opacity 500ms var(--ease-out), transform 700ms var(--ease-spring);
+  filter: blur(10px);
+  transform: translateY(18px) scale(0.96);
+  transition: opacity 600ms var(--ease-out), transform 800ms var(--ease-spring), filter 700ms var(--ease-out);
 }
-.intro-word > span.is-in { opacity: 1; transform: none; }
+.intro-word > span.is-in { opacity: 1; transform: none; filter: blur(0); }
 .intro-i { position: relative; }
 .intro-pin {
   position: absolute;
@@ -963,7 +965,7 @@ p, h1, h2 { margin: 0; }
   height: 0.24em;
   border-radius: 50%;
   transform: translateX(-50%);
-  background: #2C7A86;
+  background: #2D6A9F;
 }
 .intro-tag {
   font-size: clamp(16px, 2.4vmin, 20px);
@@ -984,10 +986,26 @@ p, h1, h2 { margin: 0; }
   color: #1B2238;
   opacity: 0;
   pointer-events: none;
+  position: relative;
+  padding-bottom: 6px;
   transition: opacity 600ms var(--ease-out);
 }
-.intro-begin.is-in { opacity: 0.85; pointer-events: auto; animation: breathe 2.8s ease-in-out 600ms infinite; }
-@keyframes breathe { 0%, 100% { opacity: 0.85; } 50% { opacity: 0.4; } }
+/* A thread underline that draws itself in, then breathes. */
+.intro-begin::after {
+  content: '';
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: #2D6A9F;
+  transform: scaleX(0);
+  transition: transform 900ms var(--ease-out) 200ms;
+}
+.intro-begin.is-in { opacity: 0.85; pointer-events: auto; animation: breathe 2.8s ease-in-out 900ms infinite; }
+.intro-begin.is-in::after { transform: scaleX(1); }
+@keyframes breathe { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.55; } }
 
 /* ---------- Overlays ---------- */
 .living-patch { position: fixed; inset: 0; z-index: 5; pointer-events: none; }

@@ -17,7 +17,8 @@ import type {
   SolveResponse,
   StartResponse,
 } from '../../shared/api';
-import { countCrossings, isNodeFree, progressOf, type Pt } from '../../shared/geometry';
+import { countCrossings, type Pt } from '../../shared/geometry';
+import { LOCK } from '../game/engine';
 import { SEED_KNOTS, type SeedKnot } from '../content/knots';
 import type { UnwindApi } from './api';
 
@@ -94,20 +95,6 @@ const simplify = (pts: Pt[], tol: number): Pt[] => {
   return out;
 };
 
-/** Earned detail: no imprint at first, then a blob that sharpens with progress. */
-const IMPRINT_STEPS = [0.03, 0.14, 0.28, 0.44, 0.6];
-const IMPRINT_TOL = [0.11, 0.075, 0.045, 0.022, 0];
-const imprintFor = (knot: SeedKnot, p: number) => {
-  const level = IMPRINT_STEPS.filter((s) => p >= s).length;
-  if (level === 0) return null;
-  const tol = IMPRINT_TOL[level - 1]!;
-  return {
-    level,
-    shapes: knot.regions.map((reg) => ({ points: simplify(reg.nodes.map((i) => knot.home[i]!), tol), color: reg.color })),
-  };
-};
-
-const SNAP = 0.08;
 
 /** Preview wrong guesses per knot, most common first. Real ones come from players (section 4.11). */
 const WALL_GUESSES: Record<string, string[]> = {
@@ -260,11 +247,15 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
 
   // Progress for scoring = the larger of crossings removed and share of pins already home.
   // Crossings alone can be gamed (untangle the picture, re-tangle elsewhere, then guess "early").
+  // Progress for scoring = share of pins sewn home, or half the share of homes peeked, whichever is larger.
+  // Peeking every home to read the picture early therefore never earns an early-guess bonus.
+  const peeked = new Set<number>();
+  const movableIds = knot.home.map((_, i) => i).filter((i) => !knot.anchors.includes(i));
+  const isHome = (layout: Pt[], i: number) => Math.hypot(layout[i]!.x - knot.home[i]!.x, layout[i]!.y - knot.home[i]!.y) < 0.012;
   const progressFor = (layout: Pt[]) => {
-    const crossingP = progressOf(countCrossings(layout, knot.edges), startCrossings);
-    const movable = layout.map((_, i) => i).filter((i) => !knot.anchors.includes(i));
-    const home = movable.filter((i) => Math.hypot(layout[i]!.x - knot.home[i]!.x, layout[i]!.y - knot.home[i]!.y) < 0.02).length / movable.length;
-    return Math.max(crossingP, home);
+    const home = movableIds.filter((i) => isHome(layout, i)).length / Math.max(1, movableIds.length);
+    const peek = movableIds.filter((i) => peeked.has(i)).length / Math.max(1, movableIds.length);
+    return Math.max(home, peek * 0.5);
   };
 
   return {
@@ -319,19 +310,35 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
       return delay({ startToken: `mock-${Date.now()}`, serverTime: Date.now(), hearts });
     },
     moveBatch: async (req) => {
+      // Sew in pins dropped within LOCK of home, then cascade: a pin whose every neighbour is home follows.
+      const home = new Set<number>(knot.anchors);
       const homes: { id: number; x: number; y: number }[] = [];
       req.layout.forEach((pt, id) => {
         const h = knot.home[id]!;
-        const near = Math.hypot(pt.x - h.x, pt.y - h.y) < SNAP;
-        if (near || isNodeFree(req.layout, knot.edges, id)) homes.push({ id, x: h.x, y: h.y });
+        if (Math.hypot(pt.x - h.x, pt.y - h.y) < LOCK) {
+          home.add(id);
+          homes.push({ id, x: h.x, y: h.y });
+        }
       });
-      const p = progressFor(req.layout);
-      // Reveal metric for the imprint: crossings removed, or pins placed home (weighted up so
-      // careful placement is rewarded with a clearer picture).
-      const movable = req.layout.map((_, i) => i).filter((i) => !knot.anchors.includes(i));
-      const placed = movable.filter((i) => Math.hypot(req.layout[i]!.x - knot.home[i]!.x, req.layout[i]!.y - knot.home[i]!.y) < 0.02).length / movable.length;
-      const reveal = Math.max(progressOf(countCrossings(req.layout, knot.edges), startCrossings), Math.min(1, placed * 1.35));
-      return delay({ crossings: countCrossings(req.layout, knot.edges), p, homes, imprint: imprintFor(knot, reveal) }, 40);
+      let grew = true;
+      while (grew) {
+        grew = false;
+        knot.home.forEach((h, id) => {
+          if (home.has(id)) return;
+          const nbrs = knot.edges.filter(([a, b]) => a === id || b === id).map(([a, b]) => (a === id ? b : a));
+          if (nbrs.length > 0 && nbrs.every((n) => home.has(n))) {
+            home.add(id);
+            homes.push({ id, x: h.x, y: h.y });
+            grew = true;
+          }
+        });
+      }
+      return delay({ crossings: countCrossings(req.layout, knot.edges), p: progressFor(req.layout), homes, imprint: null }, 40);
+    },
+    peek: async (req) => {
+      peeked.add(req.id);
+      const h = knot.home[req.id]!;
+      return delay({ id: req.id, x: h.x, y: h.y }, 30);
     },
     guess: async (req): Promise<GuessResponse> => {
       const p = progressFor(req.layout);

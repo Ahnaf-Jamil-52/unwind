@@ -137,6 +137,17 @@ Progress shown in the HUD and used for guess scoring = max(crossings cleared, sh
 
 Rules for knot authors (editor and seed knots): an iconic silhouette with at least one filled region; outline threads trace the picture; basting threads only inside regions; the editor auto-picks anchors (the two pins farthest apart) and lets the author mark threads as outline or basting.
 
+### 4.5c Find each thread's home (REVISED 2026-12-06, replaces the silhouette imprint in 4.5b)
+Why: the silhouette gave the picture away too early, and a knot could be untangled into any crossing-free layout that did not look like the drawing.
+- Every pin has one true home. There is no silhouette; the picture appears only as pins are sewn in (an edge whose two pins are both home becomes the stitched outline).
+- Warmth: the first time a pin is picked up, the client asks `POST /api/attempt/peek { startToken, id }` for its home. While dragging, a halo around the pin grows and brightens as it nears home and the harp note slides into tune; very close it pulses and chimes.
+- Lock: a pin dropped within LOCK = 0.075 of home is pulled in and sewn; sewn pins never move again. The knot is solved when every pin is sewn, so the finished picture always matches the drawing.
+- Rescue: after 3 drops of the same pin without sewing it, its target ring flashes for about 2 seconds (stops players getting stuck and quitting).
+- Cascade: a pin whose neighbours are all sewn glides home by itself (keeps the ending flowing).
+- Scoring progress p = max(share of movable pins sewn, 0.5 x share of movable pins peeked). Peeking every home to read the picture early never earns an early-guess bonus.
+- Server (Ahnaf): `move-batch` returns in `homes` the pins within LOCK of home plus cascades (repeat until stable); `imprint` is always null; record peeks per attempt; reject a solve unless every pin is within LOCK of home. Reference behaviour: `src/client/net/mock.ts`.
+- Psychology: clear goal and instant feedback (warmth), real skill and risk (guess before the picture is complete), competence (satisfying lock), rescue for strugglers, and a smooth ending (cascade) because people remember the end of an experience most.
+
 ### 4.6 Scoring (ranked only, max 1000)
 | Part | Formula | Max |
 |---|---|---|
@@ -468,7 +479,8 @@ Also a moderator menu action "Post today's knot now" for manual recovery.
 |---|---|---|
 | `GET /api/init` | none | user (username, streak, tutorialDone, settings), today's knot public data (scrambled, edges, mood, creator, number, par, bpm, seed), attempt state if any, tomorrow teaser |
 | `POST /api/attempt/start` | `{ knotId, mode }` | `{ startToken, serverTime }` |
-| `POST /api/attempt/move-batch` | `{ startToken, layout, movesSoFar }` | `{ crossings, p, homes: {id,x,y}[] }` |
+| `POST /api/attempt/move-batch` | `{ startToken, layout, movesSoFar }` | `{ crossings, p, homes: {id,x,y}[] }` (homes = sewn pins and cascades, see 4.5c) |
+| `POST /api/attempt/peek` | `{ startToken, id }` | `{ id, x, y }` (records the peek for scoring, see 4.5c) |
 | `POST /api/guess` | `{ startToken, text, layout }` | `{ result: 'correct' or 'wrong' or 'close', p, points?, heartsLeft, answer? }` |
 | `POST /api/attempt/solve` | `{ startToken, layout, moveLog, releaseBeatOffsetMs }` | `{ score breakdown, rank, percentile, answer, home, streak, sky }` |
 | `GET /api/stats/:knotId` | none | crowd stats, histogram, heat grid, solve count |
@@ -815,7 +827,9 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 | 2026-12-05 | Buttons never wrap onto two lines. Each button uses an icon or text, not both by default: text for actions, icon-only for compact toolbar buttons (with aria-label), small icons only on meta labels. The layout matrix fails on any wrapped button | Shawki: no double-line buttons, and icon plus text everywhere is too much |
 | 2026-12-05 | Calendar of past knots, reachable before starting and after finishing; past plays never change the streak (spec 7.10c) | Shawki asked to pick past knots from a calendar; missed days become content instead of a lost streak |
 | 2026-12-05 | Knot maker form plus stitch editor approved for approved community members (on hold until the calendar ships) | Shawki approved; daily content made by the community is the most Reddity feature |
-| 2026-12-06 | One brand palette for every knot (per-knot palettes dropped): an analogous family of soft blues and greens. Mist #EAF4F0 to seafoam #C6E3DA backdrop, cream #FFF9F1 cards and fabric, ink #1B2238 and white as neutrals, sky #5FA8C8 and sage #76B596 threads, ocean teal #2C7A86 for actions and pins. No warm accents | Shawki: recognisable everywhere, lighter and soothing, no clashing pairs (coral against teal was too contrasty) |
+| 2026-12-06 | One brand palette for every knot (per-knot palettes dropped): soft blues only, with ink and white as neutrals. Backdrop #DCE9F5 to #A9C6E2, cream #FFF9F1 cards and fabric, threads sky #5E9BD1 and haze #8DB4DE, deep calm blue #2D6A9F for actions, pins and the logo. No greens, no warm accents. The logo is a single colour | Shawki: recognisable everywhere, soothing, no contrasting pairs, blues only, a slightly darker backdrop |
+| 2026-12-06 | Mechanics: find each thread's home (section 4.5c) replaces the silhouette | Shawki: the silhouette revealed too much and untangling could end in shapes unlike the drawing |
+| 2026-12-06 | Sound on or off lives in Settings (with Music); the separate speaker button was removed; Settings is reachable during play | Shawki: one place for sound |
 | 2026-12-06 | Mascot Purl: wide oval head with a curly yarn antenna and gold pom-pom (a nod to Reddit, not a copy of Snoo, which is a Reddit trademark), little body, oval eyes, knitted scarf in the knot's accent, gold yarn ball. No blush, no extra body parts. Animated in CSS (breathing, blinking, ear wiggle, scarf sway, mood moves); still under reduced motion | Shawki asked for a simple, cute, animated avatar like the reference sheet; a human chibi and a busier version were rejected |
 
 ---

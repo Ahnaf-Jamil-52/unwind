@@ -32,17 +32,18 @@ const spiralPath = (() => {
 
 type MarkProps = { size?: number; thread?: string; pin?: string; title?: string };
 
-export const BrandMark = ({ size = 40, thread = 'currentColor', pin = 'var(--accent, #2C7A86)', title }: MarkProps) => (
+/** The logo is one colour: the pin always matches the thread. */
+export const BrandMark = ({ size = 40, thread = 'currentColor', pin, title }: MarkProps) => (
   <svg width={size} height={size} viewBox="0 0 48 48" role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
     <path d={spiralPath} fill="none" stroke={thread} strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="41.5" cy="35.5" r="4.6" fill={pin} />
+    <circle cx="41.5" cy="35.5" r="4.6" fill={pin ?? thread} />
   </svg>
 );
 
 type WordmarkProps = { size?: number; color?: string; pin?: string };
 
 /** "unwind" in Fredoka with a pin head for the dot of the i. */
-export const Wordmark = ({ size = 44, color = 'currentColor', pin = 'var(--pin-heart, #F25C54)' }: WordmarkProps) => (
+export const Wordmark = ({ size = 44, color = 'currentColor', pin = 'currentColor' }: WordmarkProps) => (
   <span className="wordmark" style={{ fontSize: size, color }} aria-label="unwind" role="img">
     <span aria-hidden="true">unw</span>
     <span className="wordmark-i" aria-hidden="true">

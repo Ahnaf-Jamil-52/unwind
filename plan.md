@@ -480,7 +480,7 @@ Also a moderator menu action "Post today's knot now" for manual recovery.
 | `POST /api/notifications` | `{ on }` | `{ on }`; calls `notifications.optInCurrentUser()` or `optOutCurrentUser()` |
 | `POST /api/subscribe` | `{}` | `{ member }`; calls `reddit.subscribeToCurrentSubreddit()` |
 | `POST /api/presence` | `{ knotId }` | `PresenceMessage`; heartbeat, counts players seen in the last 60 s, broadcasts on `presence_{knotId}` |
-| `GET /api/archive` | none | `ArchiveResponse`: every published day up to today (date, knotId, number, creator, accent, status, score). Never the answer |
+| `GET /api/archive` | none | `ArchiveResponse`: every published day up to today (date, knotId, number, creator, accent, status, score, and a constellation for solved days) plus the streak. Never the answer for unsolved days |
 | `GET /api/init?date=YYYY-MM-DD` | none | `InitResponse` for that day's knot with `isToday: false`; future dates rejected |
 | `GET /api/sky` | none | the user's constellations |
 | `POST /api/editor/validate` | `{ home, edges }` | errors or ok with startCrossings and par estimate |
@@ -647,7 +647,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 - [x] Crowd panel: "See details" holds the points breakdown and a chart of when Reddit called it (your band highlighted, average marked)
 - [ ] Heatmap time-lapse replay
 - [x] Wrong-guess wall with one upvote per day, your own guesses tagged, teaser on the result card
-- [ ] Streak sky screen with constellations and milestones
+- [x] Streak sky: "Your sky" tab in the calendar sheet with streak, this week, and a twinkling constellation per solved knot (weekly freeze and milestones are server work)
 - [ ] ON HOLD: Knot maker for approved members: form (answer, aliases, near misses, palette, motion, mood) plus stitch editor (place, tie, undo, live crossing warning, preview, self-solve test, submit to the mod queue)
 - [ ] ON HOLD (with the knot maker): Community knots browser
 - [x] Share sheet (spoiler-free card, post as comment, copy result and link)

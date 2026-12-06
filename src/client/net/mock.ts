@@ -440,9 +440,17 @@ export const createMockApi = (date?: string, override?: SeedKnot): UnwindApi => 
           accentInk: k.palette.surfaceAccentInk ?? k.palette.accentInk,
           status: att?.solved ? 'solved' : att ? 'played' : 'new',
           score: att?.score?.total ?? null,
+          constellation: att?.solved ? { stars: k.home, lines: k.edges.filter((_, i) => k.edgeKinds[i] === 'outline') } : null,
         });
       }
-      return delay({ days, today });
+      // Streak: consecutive solved days ending today (or yesterday, if today is still open).
+      let streak = 0;
+      for (let i = days.length - 1; i >= 0; i--) {
+        if (days[i]!.status === 'solved') streak++;
+        else if (i === days.length - 1) continue;
+        else break;
+      }
+      return delay({ days, today, streak });
     },
     openDay: async (d) => {
       const api = createMockApi(d);

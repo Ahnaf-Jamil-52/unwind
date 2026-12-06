@@ -220,10 +220,12 @@ export type ArchiveDay = {
   accentInk: string;
   status: 'solved' | 'played' | 'new';
   score: number | null;
+  /** Solved days only: the picture as stars and lines for the streak sky (no spoiler once solved). */
+  constellation: { stars: Pt[]; lines: Edge[] } | null;
 };
 
 /** GET /api/archive: every published day up to today, oldest first. */
-export type ArchiveResponse = { days: ArchiveDay[]; today: string };
+export type ArchiveResponse = { days: ArchiveDay[]; today: string; streak: number };
 
 // ---------- Wrong-guess wall ----------
 

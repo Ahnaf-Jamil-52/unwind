@@ -515,6 +515,48 @@ p, h1, h2 { margin: 0; }
 .cal-detail-text small { font-size: 13px; color: var(--text-muted); font-weight: 700; }
 .cal-detail .btn { min-width: 104px; white-space: nowrap; }
 
+/* ---------- Streak sky ---------- */
+.cal-note { margin-top: var(--space-3); }
+.sky { margin-top: var(--space-3); display: grid; gap: var(--space-3); }
+.sky-head { display: flex; align-items: center; gap: var(--space-3); }
+.sky-head b { display: block; font-family: var(--font-display); font-weight: 600; font-size: 22px; }
+.sky-head small { font-size: 13px; font-weight: 700; color: var(--text-muted); }
+.sky-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.sky-week span {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--chip);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+.sky-week span.is-on { background: var(--accent-card); color: var(--accent-card-ink); }
+.sky-week span.is-today { box-shadow: inset 0 0 0 2px var(--text); }
+.sky-field {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: min(46vh, 360px);
+  overflow: auto;
+  padding: 10px;
+  border-radius: 20px;
+  background: radial-gradient(120% 90% at 30% 0%, #3A3F86 0%, #1F2550 55%, #151A38 100%);
+  scrollbar-width: none;
+}
+.sky-field::-webkit-scrollbar { display: none; }
+.sky-empty { grid-column: 1 / -1; margin: var(--space-5) 0; text-align: center; color: rgba(255, 244, 228, 0.75); font-weight: 700; }
+.sky-star { margin: 0; display: grid; justify-items: center; animation: fade-in 500ms ease both; }
+.sky-star svg { width: 100%; aspect-ratio: 1; overflow: visible; }
+.sky-star line { stroke: rgba(255, 244, 228, 0.32); stroke-width: 0.008; stroke-linecap: round; }
+.sky-star circle { fill: #FFF4E4; filter: drop-shadow(0 0 0.02px #FFF4E4); animation: twinkle 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.sky-star figcaption { font-size: 11px; font-weight: 800; color: rgba(255, 244, 228, 0.7); }
+@keyframes twinkle {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.7); }
+}
+
 /* ---------- Live presence, reminder switch, challenge ---------- */
 .live { display: inline-flex; align-items: center; gap: 6px; }
 .live-dot {

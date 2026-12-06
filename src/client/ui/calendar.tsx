@@ -5,11 +5,16 @@ import type { ArchiveDay, ArchiveResponse } from '../../shared/api';
 import type { UnwindApi } from '../net/api';
 import { formatDate } from './format';
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from './icons';
+import { Mascot } from './Mascot';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 const monthLabel = (ym: string) =>
-  new Date(`${ym}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  new Date(`${ym}-15T12:00:00Z`).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 
 const shiftMonth = (ym: string, by: number) => {
   const [y, m] = ym.split('-').map(Number) as [number, number];
@@ -17,8 +22,96 @@ const shiftMonth = (ym: string, by: number) => {
   return d.toISOString().slice(0, 7);
 };
 
+const shortDay = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+const weekLetter = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', {
+    weekday: 'narrow',
+    timeZone: 'UTC',
+  });
+
+/** Every solved knot becomes a little constellation: its picture as stars and faint lines. */
+const Sky = ({ data }: { data: ArchiveResponse }) => {
+  const solved = data.days.filter((d) => d.constellation).reverse();
+  const week = data.days.slice(-7);
+  return (
+    <div className="sky">
+      <div className="sky-head">
+        <Mascot mood={data.streak > 0 ? 'happy' : 'sleepy'} size={58} />
+        <div>
+          <b>
+            {data.streak === 1 ? '1 day streak' : `${data.streak} day streak`}
+          </b>
+          <small>Every knot you solve becomes a star picture.</small>
+        </div>
+      </div>
+      <div className="sky-week" aria-label="This week">
+        {week.map((d) => (
+          <span
+            key={d.date}
+            className={`${d.status === 'solved' ? 'is-on' : ''} ${d.date === data.today ? 'is-today' : ''}`}
+            aria-label={`${formatDate(d.date)}: ${d.status === 'solved' ? 'solved' : 'not solved'}`}
+          >
+            {weekLetter(d.date)}
+          </span>
+        ))}
+      </div>
+      <div className="sky-field">
+        {solved.length === 0 && (
+          <p className="sky-empty">Solve a knot to light your first stars.</p>
+        )}
+        {solved.map((d, n) => {
+          const c = d.constellation!;
+          return (
+            <figure
+              key={d.date}
+              className="sky-star"
+              style={{ animationDelay: `${n * 60}ms` }}
+            >
+              <svg viewBox="0 0 1 1" aria-hidden="true">
+                {c.lines.map(([a, b], i) => (
+                  <line
+                    key={i}
+                    x1={c.stars[a]!.x}
+                    y1={c.stars[a]!.y}
+                    x2={c.stars[b]!.x}
+                    y2={c.stars[b]!.y}
+                  />
+                ))}
+                {c.stars.map((p, i) => (
+                  <circle
+                    key={i}
+                    cx={p.x}
+                    cy={p.y}
+                    r={i % 3 === 0 ? 0.026 : 0.018}
+                    style={{ animationDelay: `${((i * 37) % 23) / 10}s` }}
+                  />
+                ))}
+              </svg>
+              <figcaption>
+                No. {d.number} <span aria-hidden="true">/</span>{' '}
+                {shortDay(d.date)}
+              </figcaption>
+            </figure>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 const statusText = (d: ArchiveDay) =>
-  d.status === 'solved' ? (d.score !== null ? `Solved, ${d.score} points` : 'Solved, untimed') : d.status === 'played' ? 'Started, not finished' : 'Not played yet';
+  d.status === 'solved'
+    ? d.score !== null
+      ? `Solved, ${d.score} points`
+      : 'Solved, untimed'
+    : d.status === 'played'
+      ? 'Started, not finished'
+      : 'Not played yet';
 
 type CalendarSheetProps = {
   api: UnwindApi;
@@ -29,12 +122,19 @@ type CalendarSheetProps = {
   busy: boolean;
 };
 
-export const CalendarSheet = ({ api, current, onPick, onClose, busy }: CalendarSheetProps) => {
+export const CalendarSheet = ({
+  api,
+  current,
+  onPick,
+  onClose,
+  busy,
+}: CalendarSheetProps) => {
   const [data, setData] = useState<ArchiveResponse | null>(null);
   const [error, setError] = useState(false);
   const [version, setVersion] = useState(0);
   const [month, setMonth] = useState(() => current.slice(0, 7));
   const [selected, setSelected] = useState(current);
+  const [tab, setTab] = useState<'calendar' | 'sky'>('calendar');
 
   useEffect(() => {
     let cancelled = false;
@@ -54,7 +154,10 @@ export const CalendarSheet = ({ api, current, onPick, onClose, busy }: CalendarS
     };
   }, [api, version]);
 
-  const byDate = useMemo(() => new Map((data?.days ?? []).map((d) => [d.date, d])), [data]);
+  const byDate = useMemo(
+    () => new Map((data?.days ?? []).map((d) => [d.date, d])),
+    [data]
+  );
   const first = data?.days[0]?.date.slice(0, 7) ?? month;
   const last = data?.today.slice(0, 7) ?? month;
 
@@ -64,7 +167,8 @@ export const CalendarSheet = ({ api, current, onPick, onClose, busy }: CalendarS
     const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
     const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
     const out: (string | null)[] = Array.from({ length: lead }, () => null);
-    for (let d = 1; d <= count; d++) out.push(`${month}-${String(d).padStart(2, '0')}`);
+    for (let d = 1; d <= count; d++)
+      out.push(`${month}-${String(d).padStart(2, '0')}`);
     return out;
   }, [month]);
 
@@ -76,77 +180,157 @@ export const CalendarSheet = ({ api, current, onPick, onClose, busy }: CalendarS
     <>
       <div className="sheet-backdrop" onClick={onClose} />
       <div className="surface sheet" role="dialog" aria-labelledby="cal-title">
-        <button className="icon-btn sheet-close" aria-label="Close" onClick={onClose}>
+        <button
+          className="icon-btn sheet-close"
+          aria-label="Close"
+          onClick={onClose}
+        >
           <CloseIcon />
         </button>
-        <h2 id="cal-title">Past knots</h2>
-        <p className="body is-muted">Play any day you missed. Your streak stays safe.</p>
-
-        <div className="cal-head">
-          <button className="icon-btn is-quiet" aria-label="Previous month" disabled={month <= first} onClick={() => setMonth(shiftMonth(month, -1))}>
-            <ChevronLeftIcon />
+        <h2 id="cal-title">{tab === 'sky' ? 'Your sky' : 'Past knots'}</h2>
+        <div className="seg" role="tablist" aria-label="View">
+          <button
+            role="tab"
+            aria-selected={tab === 'calendar'}
+            className={tab === 'calendar' ? 'is-on' : ''}
+            onClick={() => setTab('calendar')}
+          >
+            Calendar
           </button>
-          <strong aria-live="polite">{monthLabel(month)}</strong>
-          <button className="icon-btn is-quiet" aria-label="Next month" disabled={month >= last} onClick={() => setMonth(shiftMonth(month, 1))}>
-            <ChevronRightIcon />
+          <button
+            role="tab"
+            aria-selected={tab === 'sky'}
+            className={tab === 'sky' ? 'is-on' : ''}
+            onClick={() => setTab('sky')}
+          >
+            Your sky
           </button>
         </div>
-
-        {error ? (
-          <p className="body is-muted lb-empty">
-            Could not load past knots.{' '}
-            <button className="btn is-text" onClick={() => setVersion((v) => v + 1)}>
-              Try again
-            </button>
-          </p>
+        {tab === 'sky' ? (
+          data ? (
+            <Sky data={data} />
+          ) : (
+            <p className="body is-muted lb-empty">
+              {error ? 'Could not load your sky.' : 'Loading'}
+            </p>
+          )
         ) : (
-          <div className={`cal-grid ${data ? '' : 'is-loading'}`} role="grid" aria-label={monthLabel(month)}>
-            {WEEKDAYS.map((w, i) => (
-              <span key={`w${i}`} className="cal-weekday" aria-hidden="true">
-                {w}
-              </span>
-            ))}
-            {cells.map((date, i) => {
-              if (!date) return <span key={`b${i}`} />;
-              const day = byDate.get(date);
-              const n = Number(date.slice(8));
-              if (!day) {
-                return (
-                  <span key={date} className="cal-day is-empty" aria-hidden="true">
-                    {n}
-                  </span>
-                );
-              }
-              const cls = ['cal-day', `is-${day.status}`, date === data?.today ? 'is-today' : '', date === selected ? 'is-selected' : ''].join(' ');
-              return (
-                <button
-                  key={date}
-                  className={cls}
-                  style={{ '--day': day.accent, '--day-ink': day.accentInk } as CSSProperties}
-                  aria-label={`${formatDate(date)}, Knot No. ${day.number}, ${statusText(day)}`}
-                  aria-pressed={date === selected}
-                  onClick={() => setSelected(date)}
-                >
-                  {n}
-                </button>
-              );
-            })}
-          </div>
-        )}
+          <>
+            <p className="body is-muted cal-note">
+              Play any day you missed. Your streak stays safe.
+            </p>
 
-        {pick && (
-          <div className="cal-detail">
-            <div className="cal-detail-text">
-              <b>Knot No. {pick.number}</b>
-              <small>
-                {isToday ? 'Today' : formatDate(pick.date)} <span aria-hidden="true">/</span> u/{pick.creator}
-              </small>
-              <small>{statusText(pick)}</small>
+            <div className="cal-head">
+              <button
+                className="icon-btn is-quiet"
+                aria-label="Previous month"
+                disabled={month <= first}
+                onClick={() => setMonth(shiftMonth(month, -1))}
+              >
+                <ChevronLeftIcon />
+              </button>
+              <strong aria-live="polite">{monthLabel(month)}</strong>
+              <button
+                className="icon-btn is-quiet"
+                aria-label="Next month"
+                disabled={month >= last}
+                onClick={() => setMonth(shiftMonth(month, 1))}
+              >
+                <ChevronRightIcon />
+              </button>
             </div>
-            <button className="btn is-primary" disabled={isCurrent || busy} onClick={() => onPick(pick.date)}>
-              {isCurrent ? 'Showing' : pick.status === 'solved' ? 'Replay' : 'Play'}
-            </button>
-          </div>
+
+            {error ? (
+              <p className="body is-muted lb-empty">
+                Could not load past knots.{' '}
+                <button
+                  className="btn is-text"
+                  onClick={() => setVersion((v) => v + 1)}
+                >
+                  Try again
+                </button>
+              </p>
+            ) : (
+              <div
+                className={`cal-grid ${data ? '' : 'is-loading'}`}
+                role="grid"
+                aria-label={monthLabel(month)}
+              >
+                {WEEKDAYS.map((w, i) => (
+                  <span
+                    key={`w${i}`}
+                    className="cal-weekday"
+                    aria-hidden="true"
+                  >
+                    {w}
+                  </span>
+                ))}
+                {cells.map((date, i) => {
+                  if (!date) return <span key={`b${i}`} />;
+                  const day = byDate.get(date);
+                  const n = Number(date.slice(8));
+                  if (!day) {
+                    return (
+                      <span
+                        key={date}
+                        className="cal-day is-empty"
+                        aria-hidden="true"
+                      >
+                        {n}
+                      </span>
+                    );
+                  }
+                  const cls = [
+                    'cal-day',
+                    `is-${day.status}`,
+                    date === data?.today ? 'is-today' : '',
+                    date === selected ? 'is-selected' : '',
+                  ].join(' ');
+                  return (
+                    <button
+                      key={date}
+                      className={cls}
+                      style={
+                        {
+                          '--day': day.accent,
+                          '--day-ink': day.accentInk,
+                        } as CSSProperties
+                      }
+                      aria-label={`${formatDate(date)}, Knot No. ${day.number}, ${statusText(day)}`}
+                      aria-pressed={date === selected}
+                      onClick={() => setSelected(date)}
+                    >
+                      {n}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {pick && (
+              <div className="cal-detail">
+                <div className="cal-detail-text">
+                  <b>Knot No. {pick.number}</b>
+                  <small>
+                    {isToday ? 'Today' : formatDate(pick.date)}{' '}
+                    <span aria-hidden="true">/</span> u/{pick.creator}
+                  </small>
+                  <small>{statusText(pick)}</small>
+                </div>
+                <button
+                  className="btn is-primary"
+                  disabled={isCurrent || busy}
+                  onClick={() => onPick(pick.date)}
+                >
+                  {isCurrent
+                    ? 'Showing'
+                    : pick.status === 'solved'
+                      ? 'Replay'
+                      : 'Play'}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </>

@@ -290,55 +290,71 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
     return () => window.clearTimeout(id);
   }, [solve.newFlair]);
   const countdown = useCountdown(init.tomorrow.startsAt);
-  const [open, setOpen] = useState(false);
   const summary = score
     ? [score.calledAtP !== null ? `Called it at ${pct(score.calledAtP)}` : 'No guess', `${score.moves} moves`].join('  /  ')
     : 'Untimed, no score';
+  // Three short pages instead of one long card: Score, Details (scored rounds only), Crowd.
+  const pages = [
+    { key: 'score', label: 'Score' },
+    ...(score ? [{ key: 'details', label: 'Details' }] : []),
+    { key: 'crowd', label: 'Crowd' },
+  ];
+  const [page, setPage] = useState(0);
+  const pagesRef = useRef<HTMLDivElement>(null);
+  const goTo = (i: number) => {
+    audio.tap(0.12);
+    setPage(i);
+    const el = pagesRef.current;
+    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+  };
+  const onScroll = () => {
+    const el = pagesRef.current;
+    if (!el) return;
+    const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+    if (i !== page) setPage(i);
+  };
   return (
     <div className="surface result" role="dialog" aria-labelledby="result-title">
-      <p className="meta">
-        Knot No. {init.knot.number} <span aria-hidden="true">/</span> {withArticle(solve.reveal.answer)} <span aria-hidden="true">/</span> by u/{init.knot.creator}
-      </p>
-      <div className="card-head">
-        {score ? (
-          <h2 className="score" id="result-title" aria-label={`${score.total} points`}>
-            {total}
-            <span>points</span>
-          </h2>
-        ) : (
-          <h2 className="title" id="result-title">
-            {withArticle(solve.reveal.answer)}
-          </h2>
-        )}
-        <Mascot mood={resultMood(solve, challenge)} size={72} yarn />
-      </div>
-      <p className="body">{summary}</p>
-      {challenge && score ? (
-        <p className={`h2h ${score.total >= challenge.score ? 'is-win' : ''}`}>
-          {score.total >= challenge.score
-            ? `You beat u/${challenge.from} by ${score.total - challenge.score}.`
-            : `u/${challenge.from} wins by ${challenge.score - score.total}. Rematch tomorrow?`}
-        </p>
-      ) : (
-        solve.percentile !== null && <p className="body is-muted">Better than {pct(solve.percentile)} of today's players.</p>
-      )}
-      {solve.newFlair && <p className="flair">New flair: {solve.newFlair}</p>}
-      {solve.topWrongGuess && (
-        <button className="wall-teaser" onClick={onWall}>
-          <span className="wall-teaser-text">
-            <small>Top wrong guess</small>
-            <b>"{solve.topWrongGuess.guess}"</b>
-          </span>
-          <span className="wall-teaser-go">See the wall</span>
-        </button>
-      )}
-
-      {score && (
-        <>
-          <button className="btn is-text is-start" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? 'Hide details' : 'See details'}
+      <div className="result-tabs" role="tablist" aria-label="Result">
+        {pages.map((pg, i) => (
+          <button key={pg.key} role="tab" aria-selected={page === i} className={page === i ? 'is-on' : ''} onClick={() => goTo(i)}>
+            {pg.label}
           </button>
-          {open && (
+        ))}
+      </div>
+      <div className="result-pages" ref={pagesRef} onScroll={onScroll}>
+        <section className="result-page" aria-label="Score">
+          <p className="meta">
+            Knot No. {init.knot.number} <span aria-hidden="true">/</span> {withArticle(solve.reveal.answer)} <span aria-hidden="true">/</span> by u/{init.knot.creator}
+          </p>
+          <div className="card-head">
+            {score ? (
+              <h2 className="score" id="result-title" aria-label={`${score.total} points`}>
+                {total}
+                <span>points</span>
+              </h2>
+            ) : (
+              <h2 className="title" id="result-title">
+                {withArticle(solve.reveal.answer)}
+              </h2>
+            )}
+            <Mascot mood={resultMood(solve, challenge)} size={84} yarn />
+          </div>
+          <p className="body">{summary}</p>
+          {challenge && score ? (
+            <p className={`h2h ${score.total >= challenge.score ? 'is-win' : ''}`}>
+              {score.total >= challenge.score
+                ? `You beat u/${challenge.from} by ${score.total - challenge.score}.`
+                : `u/${challenge.from} wins by ${challenge.score - score.total}. Rematch tomorrow?`}
+            </p>
+          ) : (
+            solve.percentile !== null && <p className="body is-muted">Better than {pct(solve.percentile)} of today's players.</p>
+          )}
+          {solve.newFlair && <p className="flair">New flair: {solve.newFlair}</p>}
+        </section>
+        {score && (
+          <section className="result-page" aria-label="Details">
+            <p className="page-title">How you scored</p>
             <dl className="breakdown">
               <div>
                 <dt>Guess</dt>
@@ -357,11 +373,23 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
                 <dd>{score.onBeat}</dd>
               </div>
             </dl>
+            {solve.guessHistogram.length === 10 && <CrowdChart hist={solve.guessHistogram} you={score.calledAtP} avg={solve.crowdAvgGuessP} />}
+          </section>
+        )}
+        <section className="result-page" aria-label="Crowd">
+          <p className="page-title">Today's crowd</p>
+          {solve.crowdHeat && page === pages.length - 1 && <CrowdReplay heat={solve.crowdHeat} px={108} />}
+          {solve.topWrongGuess && (
+            <button className="wall-teaser" onClick={onWall}>
+              <span className="wall-teaser-text">
+                <small>Top wrong guess</small>
+                <b>"{solve.topWrongGuess.guess}"</b>
+              </span>
+              <span className="wall-teaser-go">See the wall</span>
+            </button>
           )}
-          {open && solve.guessHistogram.length === 10 && <CrowdChart hist={solve.guessHistogram} you={score.calledAtP} avg={solve.crowdAvgGuessP} />}
-          {open && solve.crowdHeat && <CrowdReplay heat={solve.crowdHeat} />}
-        </>
-      )}
+        </section>
+      </div>
 
       <div className="actions">
         {score && (

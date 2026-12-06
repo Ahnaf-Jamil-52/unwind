@@ -841,6 +841,58 @@ p, h1, h2 { margin: 0; }
 }
 
 /* ---------- Result ---------- */
+/* Result: three short swipeable pages so nothing is crowded (Score, Details, Crowd). */
+.result-tabs { display: flex; gap: var(--space-4); margin: -4px 0 var(--space-2); }
+.result-tabs button {
+  position: relative;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  font: 800 13px var(--font-body);
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.result-tabs button::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-card);
+  transform: scaleX(0);
+  transition: transform 260ms var(--ease-out);
+}
+.result-tabs button.is-on { color: var(--text); }
+.result-tabs button.is-on::after { transform: scaleX(1); }
+.result-pages {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  margin: 0 calc(var(--space-5) * -1);
+}
+.result-pages::-webkit-scrollbar { display: none; }
+.result-page {
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-5) var(--space-1);
+  min-width: 0;
+}
+.page-title { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 18px; color: var(--text); }
+.result-page .replay { margin: 0; }
+.result-page .breakdown { gap: 6px; }
+.result-page .crowd { margin-top: 4px; }
+.result-page .crowd figcaption { margin-bottom: 6px; }
 .result {
   width: min(440px, 100%);
   padding: var(--space-6) var(--space-5) var(--space-4);
@@ -868,7 +920,7 @@ p, h1, h2 { margin: 0; }
 .crowd { margin: var(--space-2) 0 0; animation: fade-in 240ms ease both; }
 .crowd figcaption { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; color: var(--text-muted); margin-bottom: var(--space-2); }
 .crowd-avg-label { color: var(--text); }
-.crowd-bars { position: relative; display: grid; grid-template-columns: repeat(10, 1fr); align-items: end; gap: 4px; height: 56px; }
+.crowd-bars { position: relative; display: grid; grid-template-columns: repeat(10, 1fr); align-items: end; gap: 4px; height: 40px; }
 .crowd-bars span { display: block; border-radius: 5px 5px 2px 2px; background: var(--chip); transform-origin: bottom; animation: bar-grow 480ms var(--ease-out) both; }
 .crowd-bars span.is-you { background: var(--accent-card); }
 .crowd-avg { position: absolute; top: -4px; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; opacity: 0.55; }
@@ -1041,9 +1093,18 @@ p, h1, h2 { margin: 0; }
   .start-card .body { margin-bottom: var(--space-1); }
   .result .body.is-muted { display: none; }
   .play-controls { gap: var(--space-3); }
+  /* Short screens: the pages share a fixed height and the longer ones scroll inside. */
+  .result-pages { margin: 0 calc(var(--space-4) * -1); }
+  .result-page { max-height: 150px; overflow-y: auto; padding: 0 var(--space-4); scrollbar-width: none; }
+  .result-page::-webkit-scrollbar { display: none; }
+  .result-page:first-child .meta { display: none; }
+  .result .card-head .mascot { width: 60px; height: 60px; }
+  .result-tabs { margin-bottom: 0; }
 }
 @media (max-height: 460px) {
   .result .meta.is-center, .result .btn.is-text { display: none; }
+  .result-page { max-height: 104px; }
+  .result .card-head .mascot { width: 48px; height: 48px; }
   .start-card .body { display: none; }
 }
 

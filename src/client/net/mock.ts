@@ -19,6 +19,7 @@ import type {
 } from '../../shared/api';
 import { countCrossings, type Pt } from '../../shared/geometry';
 import { LOCK } from '../game/engine';
+import { acceptPolish, suggestWords, tidyDrawing } from '../../shared/maker';
 import { SEED_KNOTS, type SeedKnot } from '../content/knots';
 import type { UnwindApi } from './api';
 
@@ -536,6 +537,12 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
       if (!k) throw new Error('unknown community knot');
       const api = createMockApi(undefined, k, 'community');
       return { api, init: await api.init() };
+    },
+    refineKnot: async (req) => {
+      // Preview: the built-in polish and word bank (the server may use a model first).
+      const home = acceptPolish(req.home, tidyDrawing(req.home, req.edges), req.edges) ?? tidyDrawing(req.home, []);
+      const words = suggestWords(req.answer);
+      return delay({ home, aliases: words.aliases, close: words.close, source: 'builtin' as const }, 900);
     },
     submitKnot: async (req) => {
       const list = JSON.parse(localStorage.getItem('unwind-mock-submitted') ?? '[]') as unknown[];

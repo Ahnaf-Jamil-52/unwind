@@ -288,3 +288,12 @@ export type CommunityKnot = {
 };
 /** GET /api/community?sort=top|new */
 export type CommunityResponse = { knots: CommunityKnot[] };
+
+/**
+ * POST /api/maker/refine: polish a drawing and fill in the answer words, given what it is.
+ * The server may ask a model (OpenAI or Gemini, the only providers Devvit allows) for better dot
+ * positions and word lists, then must pass the layout through acceptPolish and fall back to
+ * tidyDrawing and suggestWords (src/shared/maker.ts) if the model is unavailable or its answer fails.
+ */
+export type RefineRequest = { answer: string; home: Pt[]; edges: Edge[] };
+export type RefineResponse = { home: Pt[]; aliases: string[]; close: string[]; source: 'model' | 'builtin' };

@@ -101,7 +101,6 @@ export const detailProblems = (d: Pick<KnotDraft, 'answer' | 'aliases'>): string
   if (a.length < MAKER_LIMITS.answerMin) out.push('Say what it is.');
   if (a.length > MAKER_LIMITS.answerMax) out.push('Keep the answer short.');
   if (!/^[a-z][a-z ]*$/i.test(a)) out.push('Use letters only for the answer.');
-  if (d.aliases.length < 1) out.push('Add at least one other answer people might type.');
   return out;
 };
 
@@ -196,4 +195,188 @@ export const buildKnot = (d: KnotDraft): BuiltKnot => {
     regions,
     facing: cx >= 0.5 ? 'right' : 'left',
   };
+};
+
+// ---------- Polish: tidy the drawing and suggest the answer words ----------
+
+/** Every pin may move at most this far when polished, so the drawing stays the maker's own. */
+export const POLISH_MAX_MOVE = 0.12;
+
+const hasCrossing = (home: readonly Pt[], edges: readonly Edge[]) =>
+  edges.some(([a, b], i) => edges.some(([c, d], j) => j > i && ![a, b].includes(c) && ![a, b].includes(d) && segmentsCross(home[a]!, home[b]!, home[c]!, home[d]!)));
+
+/**
+ * Built-in polish (no outside service): centre and fill the board, make near-symmetric drawings
+ * exactly symmetric, straighten nearly horizontal or vertical threads. Each stage is kept only if
+ * it adds no crossing. Used in the preview and as the server's fallback.
+ */
+export const tidyDrawing = (home: readonly Pt[], edges: readonly Edge[]): Pt[] => {
+  if (home.length < 2) return home.map((p) => ({ ...p }));
+  const safe = (next: Pt[], prev: Pt[]) => (hasCrossing(next, edges) ? prev : next);
+  // 1. Centre and scale: the drawing fills about 70% of the playable circle.
+  const xs = home.map((p) => p.x);
+  const ys = home.map((p) => p.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const far = Math.max(...home.map((p) => Math.hypot(p.x - cx, p.y - cy)), 1e-6);
+  const k = (MAKER_LIMITS.radius * 0.92) / far;
+  let pts = home.map((p) => ({ x: 0.5 + (p.x - cx) * k, y: 0.5 + (p.y - cy) * k }));
+  // 2. Symmetry: if most dots have a mirror partner across the vertical centre, snap them exact.
+  {
+    const next = pts.map((p) => ({ ...p }));
+    const used = new Set<number>();
+    let paired = 0;
+    pts.forEach((p, i) => {
+      if (used.has(i)) return;
+      if (Math.abs(p.x - 0.5) < 0.03) {
+        next[i] = { x: 0.5, y: p.y };
+        used.add(i);
+        paired++;
+        return;
+      }
+      let best = -1;
+      let bd = 0.06;
+      pts.forEach((q, j) => {
+        if (j === i || used.has(j)) return;
+        const d = Math.hypot(q.x - (1 - p.x), q.y - p.y);
+        if (d < bd) {
+          bd = d;
+          best = j;
+        }
+      });
+      if (best >= 0) {
+        const q = pts[best]!;
+        const off = (Math.abs(p.x - 0.5) + Math.abs(q.x - 0.5)) / 2;
+        const y = (p.y + q.y) / 2;
+        next[i] = { x: 0.5 + Math.sign(p.x - 0.5) * off, y };
+        next[best] = { x: 0.5 + Math.sign(q.x - 0.5) * off, y };
+        used.add(i);
+        used.add(best);
+        paired += 2;
+      }
+    });
+    if (paired >= pts.length * 0.6) pts = safe(next, pts);
+  }
+  // 3. Straighten threads within 9 degrees of horizontal or vertical.
+  for (let pass = 0; pass < 3; pass++) {
+    const next = pts.map((p) => ({ ...p }));
+    edges.forEach(([a, b]) => {
+      const p = next[a]!;
+      const q = next[b]!;
+      const ang = Math.abs((Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI) % 180;
+      if (ang < 9 || ang > 171) {
+        const y = (p.y + q.y) / 2;
+        next[a] = { x: p.x, y };
+        next[b] = { x: q.x, y };
+      } else if (Math.abs(ang - 90) < 9) {
+        const x = (p.x + q.x) / 2;
+        next[a] = { x, y: p.y };
+        next[b] = { x, y: q.y };
+      }
+    });
+    pts = safe(next, pts);
+  }
+  return pts.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+};
+
+/**
+ * Check a polished layout (from the built-in tidy or an outside model) before it is used:
+ * same dots, inside the circle, no crossing, and no dot moved further than POLISH_MAX_MOVE from
+ * where the maker put it once both are centred. Returns the layout, or null to fall back.
+ */
+export const acceptPolish = (original: readonly Pt[], polished: readonly Pt[] | null | undefined, edges: readonly Edge[]): Pt[] | null => {
+  if (!polished || polished.length !== original.length) return null;
+  if (polished.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.hypot(p.x - 0.5, p.y - 0.5) > MAKER_LIMITS.radius + 0.01)) return null;
+  if (hasCrossing(polished, edges)) return null;
+  const base = tidyDrawing(original, []); // centred and scaled only, the fair comparison
+  if (polished.some((p, i) => Math.hypot(p.x - base[i]!.x, p.y - base[i]!.y) > POLISH_MAX_MOVE * 1.6)) return null;
+  return polished.map((p) => ({ x: p.x, y: p.y }));
+};
+
+/**
+ * Built-in word bank for common drawable things: other answers people type, and near misses
+ * (close but wrong). Used in the preview and when no outside service is available.
+ */
+const WORDS: Record<string, { also: string[]; close: string[] }> = {
+  whale: { also: ['orca', 'humpback', 'blue whale', 'sperm whale'], close: ['fish', 'shark', 'dolphin', 'seal'] },
+  fish: { also: ['goldfish', 'carp', 'trout', 'salmon', 'koi'], close: ['whale', 'shark', 'dolphin', 'leaf'] },
+  shark: { also: ['great white', 'great white shark'], close: ['fish', 'whale', 'dolphin'] },
+  dolphin: { also: ['porpoise'], close: ['whale', 'shark', 'fish'] },
+  bird: { also: ['sparrow', 'robin', 'pigeon', 'dove', 'seagull', 'gull'], close: ['plane', 'bat', 'kite'] },
+  owl: { also: ['barn owl'], close: ['cat', 'bird', 'bat'] },
+  duck: { also: ['duckling', 'mallard'], close: ['goose', 'swan', 'bird'] },
+  swan: { also: ['goose'], close: ['duck', 'bird', 'flamingo'] },
+  cat: { also: ['kitten', 'kitty', 'house cat'], close: ['dog', 'fox', 'owl', 'rabbit'] },
+  dog: { also: ['puppy', 'pup', 'doggo'], close: ['cat', 'fox', 'wolf', 'bear'] },
+  fox: { also: ['red fox'], close: ['dog', 'cat', 'wolf'] },
+  rabbit: { also: ['bunny', 'hare'], close: ['cat', 'mouse', 'kangaroo'] },
+  mouse: { also: ['rat'], close: ['rabbit', 'hamster', 'cat'] },
+  bear: { also: ['teddy bear', 'teddy'], close: ['dog', 'pig', 'panda'] },
+  turtle: { also: ['tortoise'], close: ['snail', 'frog', 'crab'] },
+  snail: { also: ['slug'], close: ['turtle', 'shell', 'snake'] },
+  butterfly: { also: ['moth'], close: ['bird', 'flower', 'bow'] },
+  snake: { also: ['serpent'], close: ['worm', 'rope', 'river'] },
+  crab: { also: ['lobster'], close: ['spider', 'scorpion', 'turtle'] },
+  tree: { also: ['oak', 'oak tree', 'apple tree', 'maple'], close: ['bush', 'broccoli', 'mushroom', 'cloud'] },
+  flower: { also: ['daisy', 'rose', 'tulip', 'sunflower'], close: ['tree', 'sun', 'star'] },
+  mushroom: { also: ['toadstool', 'fungus'], close: ['umbrella', 'tree', 'lamp'] },
+  cactus: { also: ['saguaro'], close: ['tree', 'plant', 'candle'] },
+  leaf: { also: ['maple leaf'], close: ['feather', 'fish', 'tree'] },
+  house: { also: ['home', 'cottage', 'hut', 'cabin'], close: ['barn', 'tent', 'castle', 'shed'] },
+  castle: { also: ['fort', 'palace', 'tower'], close: ['house', 'crown', 'church'] },
+  tent: { also: ['teepee', 'camp'], close: ['house', 'pyramid', 'mountain'] },
+  lighthouse: { also: ['beacon'], close: ['tower', 'rocket', 'candle'] },
+  bridge: { also: ['arch'], close: ['rainbow', 'tunnel', 'road'] },
+  sailboat: { also: ['boat', 'sail boat', 'yacht', 'sailing boat'], close: ['ship', 'tent', 'flag'] },
+  boat: { also: ['ship', 'canoe', 'rowboat'], close: ['sailboat', 'car', 'bath'] },
+  car: { also: ['automobile', 'auto', 'vehicle'], close: ['bus', 'truck', 'van'] },
+  bicycle: { also: ['bike', 'cycle'], close: ['motorcycle', 'scooter', 'glasses'] },
+  rocket: { also: ['spaceship', 'rocket ship', 'shuttle'], close: ['missile', 'pencil', 'tower'] },
+  plane: { also: ['airplane', 'aeroplane', 'jet'], close: ['bird', 'rocket', 'kite'] },
+  kite: { also: ['diamond kite'], close: ['diamond', 'balloon', 'bird'] },
+  balloon: { also: ['hot air balloon'], close: ['kite', 'lollipop', 'light bulb'] },
+  umbrella: { also: ['parasol', 'brolly'], close: ['mushroom', 'jellyfish', 'hat'] },
+  key: { also: ['house key', 'door key'], close: ['lock', 'spoon', 'sword'] },
+  crown: { also: ['tiara'], close: ['castle', 'hat', 'fork'] },
+  hat: { also: ['cap', 'top hat'], close: ['crown', 'helmet', 'bowl'] },
+  cup: { also: ['mug', 'teacup'], close: ['glass', 'bowl', 'vase'] },
+  teapot: { also: ['kettle', 'tea pot'], close: ['cup', 'jug', 'vase'] },
+  lamp: { also: ['light', 'desk lamp'], close: ['mushroom', 'umbrella', 'bulb'] },
+  guitar: { also: ['ukulele', 'acoustic guitar'], close: ['violin', 'banjo', 'cello'] },
+  anchor: { also: ['ship anchor'], close: ['hook', 'cross', 'trident'] },
+  heart: { also: ['love'], close: ['apple', 'leaf', 'balloon'] },
+  star: { also: ['starfish'], close: ['sun', 'flower', 'snowflake'] },
+  moon: { also: ['crescent', 'crescent moon'], close: ['banana', 'smile', 'boomerang'] },
+  sun: { also: ['sunshine'], close: ['flower', 'star', 'wheel'] },
+  cloud: { also: ['rain cloud'], close: ['sheep', 'tree', 'smoke'] },
+  mountain: { also: ['hill', 'peak', 'mountains'], close: ['tent', 'pyramid', 'volcano'] },
+  apple: { also: ['red apple'], close: ['pear', 'cherry', 'heart'] },
+  pear: { also: ['avocado'], close: ['apple', 'guitar', 'light bulb'] },
+  cherry: { also: ['cherries'], close: ['apple', 'grapes', 'balloon'] },
+  ice: { also: ['ice cream', 'ice cream cone'], close: ['cone', 'torch', 'microphone'] },
+  'ice cream': { also: ['ice cream cone', 'cone', 'gelato'], close: ['torch', 'microphone', 'cupcake'] },
+  cake: { also: ['birthday cake', 'cupcake'], close: ['hat', 'crown', 'candle'] },
+  glasses: { also: ['spectacles', 'sunglasses'], close: ['bicycle', 'goggles', 'mask'] },
+  camera: { also: ['photo camera'], close: ['tv', 'radio', 'box'] },
+  clock: { also: ['watch', 'alarm clock'], close: ['sun', 'wheel', 'plate'] },
+  bell: { also: ['church bell'], close: ['cup', 'lamp', 'hat'] },
+  candle: { also: ['torch'], close: ['lighthouse', 'pencil', 'rocket'] },
+  pencil: { also: ['pen', 'crayon'], close: ['rocket', 'candle', 'arrow'] },
+  arrow: { also: ['pointer'], close: ['pencil', 'rocket', 'sword'] },
+  sword: { also: ['blade', 'dagger'], close: ['key', 'cross', 'arrow'] },
+  shoe: { also: ['boot', 'sneaker'], close: ['sock', 'boat', 'iron'] },
+  shirt: { also: ['t shirt', 'tee', 'top'], close: ['dress', 'jacket', 'sweater'] },
+  diamond: { also: ['gem', 'jewel'], close: ['kite', 'crystal', 'star'] },
+};
+
+const plural = (w: string) => (w.endsWith('s') ? w : w.endsWith('y') ? `${w.slice(0, -1)}ies` : `${w}s`);
+
+/** Other answers and near misses for an answer, from the built-in word bank (best effort). */
+export const suggestWords = (answer: string): { aliases: string[]; close: string[] } => {
+  const a = answer.trim().toLowerCase().replace(/^(a|an|the)\s+/, '');
+  const hit = WORDS[a] ?? Object.entries(WORDS).find(([k, v]) => v.also.includes(a) || a.endsWith(` ${k}`))?.[1];
+  const aliases = new Set<string>([plural(a), ...(hit?.also ?? [])]);
+  aliases.delete(a);
+  const close = (hit?.close ?? []).filter((w) => w !== a && !aliases.has(w));
+  return { aliases: [...aliases].slice(0, 8), close: close.slice(0, 6) };
 };

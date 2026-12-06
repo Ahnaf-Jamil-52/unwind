@@ -3,17 +3,18 @@
 // Rules and the generator live in src/shared/maker.ts so the server validates the same way.
 
 import { useMemo, useRef, useState, type PointerEvent } from 'react';
-import type { Mood } from '../../shared/api';
+import type { Mood, RefineRequest, RefineResponse } from '../../shared/api';
 import type { Edge, Pt } from '../../shared/geometry';
 import { MAKER_LIMITS, buildKnot, detailProblems, drawingProblems, threadCrosses, threadGrazesDot, type BuiltKnot, type KnotDraft, type KnotMotion } from '../../shared/maker';
 import { audio } from '../audio/engine';
 import { CloseIcon } from './icons';
 import { Mascot, type MascotMood } from './Mascot';
 
-type Step = 'draw' | 'details' | 'test' | 'sent';
+type Step = 'draw' | 'details' | 'polish' | 'test' | 'sent';
 const STEPS: { key: Step; label: string }[] = [
   { key: 'draw', label: 'Draw' },
   { key: 'details', label: 'Details' },
+  { key: 'polish', label: 'Polish' },
   { key: 'test', label: 'Test' },
   { key: 'sent', label: 'Send' },
 ];
@@ -31,11 +32,6 @@ const MOTIONS: { key: KnotMotion; label: string }[] = [
   { key: 'soar', label: 'Soars' },
 ];
 
-const words = (s: string) =>
-  s
-    .split(',')
-    .map((w) => w.trim().toLowerCase())
-    .filter((w) => /^[a-z][a-z ]{0,23}$/.test(w));
 
 type Props = {
   hidden: boolean;
@@ -44,9 +40,11 @@ type Props = {
   onClose: () => void;
   onTest: (knot: BuiltKnot) => void;
   onSubmit: (draft: KnotDraft, moves: number) => Promise<{ queuePosition: number } | null>;
+  /** Polish the drawing and fill in the answer words (server: model or built-in). */
+  onPolish: (req: RefineRequest) => Promise<RefineResponse | null>;
 };
 
-export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit }: Props) => {
+export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit, onPolish }: Props) => {
   const [step, setStep] = useState<Step>('draw');
   const [home, setHome] = useState<Pt[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
@@ -56,18 +54,49 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit }: Pr
   const [warn, setWarn] = useState<string | null>(null);
   const [clearArmed, setClearArmed] = useState(false);
   const [answer, setAnswer] = useState('');
-  const [aliasText, setAliasText] = useState('');
-  const [closeText, setCloseText] = useState('');
   const [mood, setMood] = useState<Mood>('dawn');
   const [motion, setMotion] = useState<KnotMotion>('float');
   const [sending, setSending] = useState(false);
   const [queue, setQueue] = useState<number | null>(null);
+  // Polish: the tidied layout and the words filled in for the maker (they never type them).
+  const [polished, setPolished] = useState<RefineResponse | null>(null);
+  const [polishing, setPolishing] = useState(false);
+  const [morph, setMorph] = useState(1);
   const svgRef = useRef<SVGSVGElement>(null);
 
   const problems = useMemo(() => drawingProblems(home, edges), [home, edges]);
-  const draft: KnotDraft = { home, edges, answer: answer.trim().toLowerCase(), aliases: words(aliasText), close: words(closeText), mood, motion };
+  const draft: KnotDraft = {
+    home: polished?.home ?? home,
+    edges,
+    answer: answer.trim().toLowerCase(),
+    aliases: polished?.aliases ?? [],
+    close: polished?.close ?? [],
+    mood,
+    motion,
+  };
   const detailIssues = detailProblems(draft);
-  const stepIndex = step === 'test' && solvedMoves !== null ? 2 : STEPS.findIndex((s) => s.key === step);
+  const stepIndex = STEPS.findIndex((s) => s.key === step);
+
+  const runPolish = async () => {
+    audio.swish();
+    setStep('polish');
+    setPolishing(true);
+    setPolished(null);
+    const res = await onPolish({ answer: answer.trim().toLowerCase(), home, edges });
+    setPolishing(false);
+    if (!res) return setWarn('Could not polish right now. Your drawing is kept as it is.');
+    setPolished(res);
+    audio.chime();
+    // Morph from the maker's drawing to the polished one.
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - t0) / 1100);
+      setMorph(1 - Math.pow(1 - k, 3));
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    setMorph(0);
+    requestAnimationFrame(tick);
+  };
 
   // ---- drawing ----
   const toBoard = (e: PointerEvent<SVGSVGElement>): Pt => {
@@ -170,7 +199,11 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit }: Pr
               ? { text: problems[0]!, mood: 'idle' }
               : { text: 'Lovely! When it looks right, tell me what it is.', mood: 'cheer' }
       : step === 'details'
-        ? { text: 'What did you draw? Add other words people might guess too.', mood: 'think' }
+        ? { text: 'What did you draw? I will tidy it and think of the other words people might guess.', mood: 'think' }
+        : step === 'polish'
+          ? polishing
+            ? { text: 'Let me tidy that up for you...', mood: 'think' }
+            : { text: 'All neat! I also filled in other answers and close guesses.', mood: 'cheer' }
         : step === 'test'
           ? solvedMoves !== null
             ? { text: `You solved it in ${solvedMoves} moves. It is fair! Send it to the moderators?`, mood: 'cheer' }
@@ -189,14 +222,14 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit }: Pr
     }
   };
 
-  const drawing = (small = false) => (
+  const drawing = (small = false, pts: Pt[] = home) => (
     <>
       <circle cx="0.5" cy="0.5" r="0.48" className="mk-fabric" />
       {!small && <circle cx="0.5" cy="0.5" r={MAKER_LIMITS.radius} className="mk-limit" />}
       {edges.map(([a, b], i) => (
-        <line key={i} x1={home[a]!.x} y1={home[a]!.y} x2={home[b]!.x} y2={home[b]!.y} className="mk-thread" />
+        <line key={i} x1={pts[a]!.x} y1={pts[a]!.y} x2={pts[b]!.x} y2={pts[b]!.y} className="mk-thread" />
       ))}
-      {home.map((p, i) => (
+      {pts.map((p, i) => (
         <g key={i}>
           <circle cx={p.x} cy={p.y} r={small ? 0.026 : 0.022} className={`mk-dot ${tie && (tie.from === i || tie.target === i) ? 'is-active' : ''}`} />
           <circle cx={p.x - 0.007} cy={p.y - 0.007} r={0.006} fill="rgba(255,255,255,0.7)" />
@@ -272,14 +305,6 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit }: Pr
             <span>What is it?</span>
             <input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="a teapot" maxLength={24} autoComplete="off" />
           </label>
-          <label className="field">
-            <span>Other answers people might type</span>
-            <input value={aliasText} onChange={(e) => setAliasText(e.target.value)} placeholder="kettle, tea pot" autoComplete="off" />
-          </label>
-          <label className="field">
-            <span>Close but wrong (optional)</span>
-            <input value={closeText} onChange={(e) => setCloseText(e.target.value)} placeholder="cup, jug" autoComplete="off" />
-          </label>
           <div className="field">
             <span>Music mood</span>
             <div className="chips">
@@ -305,8 +330,45 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit }: Pr
             <button className="btn is-secondary" onClick={() => setStep('draw')}>
               Back
             </button>
-            <button className="btn is-primary" disabled={detailIssues.length > 0} onClick={() => (audio.swish(), setStep('test'))}>
+            <button className="btn is-primary" disabled={detailIssues.length > 0} onClick={() => void runPolish()}>
               Next
+            </button>
+          </div>
+        </section>
+      )}
+
+      {step === 'polish' && (
+        <section className="maker-body">
+          <svg className="mk-thumb is-large" viewBox="0 0 1 1" aria-hidden="true">
+            {drawing(true, polished ? home.map((p, i) => ({ x: p.x + (polished.home[i]!.x - p.x) * morph, y: p.y + (polished.home[i]!.y - p.y) * morph })) : home)}
+          </svg>
+          {polishing && <p className="maker-summary">Tidying your drawing</p>}
+          {polished && (
+            <div className="maker-words">
+              <div>
+                <small>People can also answer</small>
+                <div className="chips is-static">
+                  {polished.aliases.length ? polished.aliases.map((w) => <span key={w}>{w}</span>) : <span>{draft.answer}</span>}
+                </div>
+              </div>
+              {polished.close.length > 0 && (
+                <div>
+                  <small>Close guesses (shown as so close)</small>
+                  <div className="chips is-static">
+                    {polished.close.map((w) => (
+                      <span key={w}>{w}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          <div className="actions">
+            <button className="btn is-secondary" onClick={() => (setPolished(null), setStep('draw'))}>
+              Edit drawing
+            </button>
+            <button className="btn is-primary" disabled={!polished} onClick={() => (audio.swish(), setStep('test'))}>
+              Looks good
             </button>
           </div>
         </section>
@@ -328,7 +390,7 @@ export const KnotMaker = ({ hidden, solvedMoves, onClose, onTest, onSubmit }: Pr
               {sending ? 'Sending' : 'Send it'}
             </button>
           </div>
-          <button className="btn is-text" onClick={() => setStep('details')}>
+          <button className="btn is-text" onClick={() => setStep('polish')}>
             Back
           </button>
         </section>

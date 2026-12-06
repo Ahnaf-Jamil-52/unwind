@@ -203,6 +203,13 @@ const App = () => {
           onClose={() => setMakerOpen(false)}
           onTest={(b) => void testKnot(b)}
           onSubmit={submitKnot}
+          onPolish={async (req) => {
+            try {
+              return conn ? await conn.api.refineKnot(req) : null;
+            } catch {
+              return null;
+            }
+          }}
         />
       )}
       {intro && <IntroScene ready={!!conn} onBegin={begin} reducedMotion={prefersReducedMotion()} />}

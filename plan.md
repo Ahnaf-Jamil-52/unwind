@@ -198,6 +198,12 @@ Why: the silhouette gave the picture away too early, and a knot could be untangl
 - Publish creates a new custom post authored by the user (`submitCustomPost` with `runAs: 'USER'`). Its splash shows the tangled silhouette and "tied by u/name".
 - Each community knot has its own leaderboard. Highly upvoted community knots enter the Daily queue (section 7.5). Creators see "solved by 312 redditors" on their knot.
 
+### 4.12b Polish step in the knot maker (added 2026-12-06)
+Makers draw and say what it is; they never type other answers or near misses. After naming, the Polish step tidies the drawing (animated before and after) and fills both word lists.
+- Server (Ahnaf): `POST /api/maker/refine`. Optional model call: Devvit allows only OpenAI (`api.openai.com`) and Gemini (`generativelanguage.googleapis.com`); add the domain under `permissions.http.domains` in devvit.json (admin review, 1 to 2 business days) and store the API key as a secret setting. Ask the model for JSON: the same number of dots in the same order (moved so the drawing better resembles the named object), 3 to 8 other answers, 3 to 6 near misses. Pass the dots through `acceptPolish` (same dots, inside the circle, no crossing, small moves only); on any failure or timeout use `tidyDrawing` and `suggestWords` from `src/shared/maker.ts`. Profanity-filter the words.
+- The built-in path (centre and fill, mirror symmetry, straighten near-level threads, curated word bank) already works in the preview and is the fallback if the model domain is not approved in time.
+- Disclosure: if a model is used, say so honestly in the Devpost "built with" section (team decision pending).
+
 ### 4.13 Daily content pipeline
 Order of priority for each new day:
 1. A pinned hand-made knot from the seed set, if one is scheduled for that date.
@@ -496,6 +502,7 @@ Also a moderator menu action "Post today's knot now" for manual recovery.
 | `GET /api/archive` | none | `ArchiveResponse`: every published day up to today (date, knotId, number, creator, accent, status, score, and a constellation for solved days) plus the streak. Never the answer for unsolved days |
 | `GET /api/init?date=YYYY-MM-DD` | none | `InitResponse` for that day's knot with `isToday: false`; future dates rejected |
 | `POST /api/maker/submit` | `{ draft, selfSolveMoves }` | `{ id, status: 'pending', queuePosition }`; approved makers only; re-run `validateDraft` and `buildKnot` from `src/shared/maker.ts`; queue for mods |
+| `POST /api/maker/refine` | `{ answer, home, edges }` | `{ home, aliases, close, source }`: polish the drawing and fill the answer words (see 4.12b) |
 | `GET /api/sky` | none | the user's constellations |
 | `POST /api/editor/validate` | `{ home, edges }` | errors or ok with startCrossings and par estimate |
 | `POST /api/editor/publish` | `{ knot fields, selfSolveProof }` | creates the community post as the user, returns post URL |
@@ -836,6 +843,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 | 2026-12-06 | Result card split into three swipeable pages (Score, Details, Crowd) with Share, Leaderboard and the tomorrow line pinned below; fixed height so the board keeps room for the living patch | Shawki: the result card was too crowded and the floating animation and Purl needed space |
 | 2026-12-06 | Knot maker shipped for approved makers: draw, details, self-solve test, send to the mod queue; the generator (structure threads, anchors, regions) is shared with the server | Shawki approved the knot maker; community-made daily content is the most Reddity feature |
 | 2026-12-06 | Tutorial: Purl introduces herself as the guide and gives a spotlight tour of the screen before the first move | Shawki: the avatar should be the teacher, with focus highlighting of each part |
+| 2026-12-06 | Knot maker: makers only draw and name; a Polish step tidies the drawing and fills other answers and near misses automatically (model if available, built-in tidy and word bank otherwise) | Shawki: user drawings are imperfect, and makers should not fill the word lists |
 | 2026-12-06 | Sound on or off lives in Settings (with Music); the separate speaker button was removed; Settings is reachable during play | Shawki: one place for sound |
 | 2026-12-06 | Mascot Purl: wide oval head with a curly yarn antenna and gold pom-pom (a nod to Reddit, not a copy of Snoo, which is a Reddit trademark), little body, oval eyes, knitted scarf in the knot's accent, gold yarn ball. No blush, no extra body parts. Animated in CSS (breathing, blinking, ear wiggle, scarf sway, mood moves); still under reduced motion | Shawki asked for a simple, cute, animated avatar like the reference sheet; a human chibi and a busier version were rejected |
 

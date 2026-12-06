@@ -1,6 +1,8 @@
 import { connectRealtime } from '@devvit/web/client';
 import type {
   AcceptChallengeRequest,
+  RefineRequest,
+  RefineResponse,
   CommunityResponse,
   SubmitKnotRequest,
   SubmitKnotResponse,
@@ -43,6 +45,8 @@ export type UnwindApi = {
   /** Approved community knots, and loading one to play. */
   community(sort: 'top' | 'new'): Promise<CommunityResponse>;
   openCommunity(knotId: string): Promise<{ api: UnwindApi; init: InitResponse }>;
+  /** Knot maker: polish a drawing and fill in its answer words. */
+  refineKnot(req: RefineRequest): Promise<RefineResponse>;
   /** Knot maker: send a drawing (approved makers only). */
   submitKnot(req: SubmitKnotRequest): Promise<SubmitKnotResponse>;
   /** Today's wrong-guess wall, and casting your one vote. */
@@ -83,6 +87,7 @@ const serverApi: UnwindApi = {
   setFriend: (req) => json<FriendResponse>('/api/friends', req),
   community: (sort) => json<CommunityResponse>(`/api/community?sort=${sort}`),
   openCommunity: async (knotId) => ({ api: serverApi, init: await json<InitResponse>(`/api/init?knotId=${encodeURIComponent(knotId)}`) }),
+  refineKnot: (req) => json<RefineResponse>('/api/maker/refine', req),
   submitKnot: (req) => json<SubmitKnotResponse>('/api/maker/submit', req),
   wall: (knotId) => json<WallResponse>(`/api/wall/${encodeURIComponent(knotId)}`),
   voteWall: (knotId, guess) => json<WallResponse>('/api/wall/vote', { knotId, guess }),

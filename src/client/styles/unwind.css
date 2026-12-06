@@ -502,6 +502,9 @@ p, h1, h2 { margin: 0; }
   white-space: nowrap;
 }
 .chips button.is-on { background: var(--accent-card); color: var(--accent-card-ink); }
+.maker-words { width: 100%; display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius); background: var(--surface); box-shadow: 0 10px 30px var(--shadow); animation: rise 420ms var(--ease-out) both; }
+.maker-words small { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 800; color: var(--text-muted); }
+.chips.is-static span { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 999px; background: var(--chip); color: var(--text); font: 800 13px var(--font-body); }
 .maker-issue { margin: 0; font-size: 13px; font-weight: 700; color: var(--text-muted); }
 .maker-summary { margin: 0; font-weight: 800; color: var(--on-bg); }
 .maker-body .actions { width: 100%; }

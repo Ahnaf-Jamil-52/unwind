@@ -474,7 +474,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, tutorial, onTutori
   const coachText = !tutorial
     ? null
     : calledAt !== null
-      ? 'Now clear the last crossings to reveal it.'
+      ? 'Now sew in the last dots to reveal it.'
       : coach === 0
         ? 'Drag a dot. It glows brighter as it nears its home.'
         : coach === 1

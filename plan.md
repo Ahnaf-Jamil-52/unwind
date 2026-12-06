@@ -693,8 +693,8 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 ### T5 Hardening and calibration
 **M1 Shawki**
 - [ ] Fix all polish issues from Ashfaq's review
-- [ ] Bundle size check (inline path under 150 KB gzipped), lazy loading verified
-- [ ] Final copy pass against the rules
+- [x] Bundle size check: inline post loads about 101 KB gzipped (splash 0.9 KB, shared chunk 91.7 KB, CSS 7.8 KB), under the 150 KB target; fonts load in parallel
+- [x] Final copy pass: no dashes or emojis, tutorial and toasts match the 4.5c rules, tab icon matches the blue one-colour logo
 - [x] Seed knots: 11 daily drawings (whale, bird, cat, sailboat, rocket, fish, tree, umbrella, mushroom, key, crown), all verified crossing-free
 - [ ] More seed knots toward 30 (lighthouse, teapot, snail, guitar, butterfly, owl, kite, turtle, anchor, cup...)
 

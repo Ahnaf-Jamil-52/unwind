@@ -3,7 +3,7 @@
 
 import type { KnotReveal } from '../../shared/api';
 import type { Edge, Pt } from '../../shared/geometry';
-import { satinOf, type Room } from '../theme/rooms';
+import { FLOSS, type Theme } from '../theme/tokens';
 import { satinLines } from './renderer';
 
 export type Patch = {
@@ -27,7 +27,7 @@ export type Patch = {
 
 const PAD = 0.045;
 
-export const buildPatch = (reveal: KnotReveal, edges: Edge[], room: Room, ppu: number, dpr: number): Patch => {
+export const buildPatch = (reveal: KnotReveal, edges: Edge[], theme: Theme, ppu: number, dpr: number): Patch => {
   const xs = reveal.home.map((p) => p.x);
   const ys = reveal.home.map((p) => p.y);
   const minX = Math.min(...xs) - PAD;
@@ -51,7 +51,7 @@ export const buildPatch = (reveal: KnotReveal, edges: Edge[], room: Room, ppu: n
   reveal.regions.forEach((reg) => {
     const poly = reg.nodes.map((i) => reveal.home[i]!);
     // Solid underlay so the patch has no gaps between satin lines.
-    c.fillStyle = satinOf(room, reg.color)[0];
+    c.fillStyle = FLOSS[reg.color][theme.name][0];
     c.beginPath();
     poly.forEach((p, i) => {
       const q = local(p);
@@ -63,15 +63,14 @@ export const buildPatch = (reveal: KnotReveal, edges: Edge[], room: Room, ppu: n
     satinLines(poly, reg.angle, 0.0095, reg.color).forEach((h) => {
       const a = local({ x: h.x1, y: h.y1 });
       const b = local({ x: h.x2, y: h.y2 });
-      c.strokeStyle = satinOf(room, h.color)[h.alt ? 1 : 0];
+      c.strokeStyle = h.alt ? FLOSS[h.color][theme.name][1] : FLOSS[h.color][theme.name][0];
       c.beginPath();
       c.moveTo(a.x, a.y);
       c.lineTo(b.x, b.y);
       c.stroke();
     });
   });
-  // On a light patch border the outline is the room's dark stitch; dark rooms stitch in ink too.
-  c.strokeStyle = room.dark && room.pad !== 'satin' ? '#1B2238' : room.stitch;
+  c.strokeStyle = theme.stitch;
   c.lineWidth = Math.max(1.6 * dpr, scale * 0.009);
   c.setLineDash([scale * 0.022, scale * 0.011]);
   edges.forEach(([i, j]) => {
@@ -85,7 +84,7 @@ export const buildPatch = (reveal: KnotReveal, edges: Edge[], room: Room, ppu: n
   c.setLineDash([]);
   reveal.dots.forEach((d) => {
     const p = local(d);
-    c.fillStyle = d.color === 'ink' ? '#1B2238' : satinOf(room, d.color)[0];
+    c.fillStyle = FLOSS[d.color][theme.name][0];
     c.beginPath();
     c.arc(p.x, p.y, d.r * scale, 0, Math.PI * 2);
     c.fill();
@@ -113,8 +112,8 @@ export const buildPatch = (reveal: KnotReveal, edges: Edge[], room: Room, ppu: n
     return s;
   };
   const border = scale * 0.024;
-  const edge = grow(border, '#FFF8EC');
-  const depth = grow(border, '#C9B08C');
+  const edge = grow(border, theme.name === 'linen' ? '#FFF8EC' : '#F3E7D3');
+  const depth = grow(border, theme.name === 'linen' ? '#C9B08C' : '#9E8E78');
 
   // 3. Front face: border, then embroidery. Depth stays separate for the 3D edge.
   const out = document.createElement('canvas');

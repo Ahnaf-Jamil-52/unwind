@@ -3,14 +3,13 @@
 import { redis } from '@devvit/web/server';
 import type { PublicKnot } from '../../shared/api';
 import { countCrossings, type Pt } from '../../shared/geometry';
-import { BRAND_KNOT_PALETTE, type SeedKnot } from '../../shared/knots';
-import { ALL_KNOTS } from '../../shared/library';
+import { BRAND_KNOT_PALETTE, SEED_KNOTS, type SeedKnot } from '../../shared/knots';
 import type { BuiltKnot } from '../../shared/maker';
 import { scrambleKnot, simplify, songSecondsFor } from '../../shared/scramble';
 import { addDays, dayIndex, parseJson, randomId, todayUtc } from './util';
 
-/** The daily queue: the seed knots, then the drawing library (one picture per day, in order). */
-const DAILY_QUEUE: SeedKnot[] = ALL_KNOTS;
+/** The daily queue: the hand-made seed knots, one picture per day, in order. */
+const DAILY_QUEUE: SeedKnot[] = SEED_KNOTS;
 
 export type StoredKnot = SeedKnot & {
   date: string;

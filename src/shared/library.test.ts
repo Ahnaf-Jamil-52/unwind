@@ -5,17 +5,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { countCrossings, LOCK } from './geometry';
-import { ALL_KNOTS, LIBRARY } from './library';
+import { ALL_KNOTS } from './library';
+import { SHELVES } from './shelves';
 import { SEED_KNOTS } from './knots';
-import { drawingProblems, MAKER_LIMITS } from './maker';
 import { scrambleKnot } from './scramble';
 
 const outlineOf = (k: (typeof ALL_KNOTS)[number]) => k.edges.filter((_, i) => k.edgeKinds[i] === 'outline');
 
-void test('the library has lots of drawings on every shelf', () => {
-  assert.ok(LIBRARY.length >= 120, `only ${LIBRARY.length} drawings`);
-  const shelves = new Set(LIBRARY.map((k) => k.shelf));
-  assert.ok(shelves.size >= 8, `only ${shelves.size} shelves`);
+void test('the library is the eleven hand-made drawings, each on a shelf', () => {
+  assert.equal(ALL_KNOTS.length, SEED_KNOTS.length);
+  assert.equal(ALL_KNOTS.length, 11);
+  const shelves = new Set(SHELVES.map((x) => x.id));
+  ALL_KNOTS.forEach((k) => assert.ok(shelves.has(k.shelf), `${k.answer} is on an unknown shelf`));
 });
 
 void test('ids, numbers and answers are unique', () => {
@@ -26,19 +27,10 @@ void test('ids, numbers and answers are unique', () => {
   ALL_KNOTS.forEach((k, i) => assert.equal(k.number, i + 1, `${k.id} is numbered ${k.number}`));
 });
 
-void test('every library drawing passes the knot maker rules', () => {
-  for (const k of LIBRARY) {
-    const problems = drawingProblems(k.home, outlineOf(k));
-    assert.deepEqual(problems, [], `${k.answer}: ${problems.join(' ')}`);
-  }
-});
-
-/** Hand-made seed knots may use the whole board (pins are clamped at 0.455); library drawings keep to the maker's disc. */
-const SEED_IDS = new Set(SEED_KNOTS.map((k) => k.id));
-
+/** Hand-made knots may use the whole board (pins are clamped at 0.455). */
 void test('every drawing sits inside the playable disc, untangled', () => {
   for (const k of ALL_KNOTS) {
-    const limit = SEED_IDS.has(k.id) ? 0.455 : MAKER_LIMITS.radius + 0.005;
+    const limit = 0.455;
     for (const p of k.home) {
       const r = Math.hypot(p.x - 0.5, p.y - 0.5);
       assert.ok(r <= limit, `${k.answer} reaches ${r.toFixed(3)} from the centre`);

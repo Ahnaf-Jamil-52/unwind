@@ -8,7 +8,6 @@ import type { InitResponse } from '../shared/api';
 import { KnotGame } from './game/engine';
 import { connectApi, type UnwindApi } from './net/api';
 import { applyTheme, preferredTheme, THEMES } from './theme/tokens';
-import { applyRoom, roomFor } from './theme/rooms';
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
 import { SpoolIcon } from './ui/icons';
@@ -26,11 +25,7 @@ const openGame = (e: MouseEvent, api: UnwindApi) => {
 const Splash = ({ api, init }: { api: UnwindApi; init: InitResponse }) => {
   const theme = THEMES[preferredTheme()];
   const game = useMemo(() => new KnotGame(init.knot), [init.knot]);
-  const room = useMemo(() => roomFor(init.knot), [init.knot]);
-  useEffect(() => {
-    applyTheme(theme, init.knot.mood);
-    applyRoom(room);
-  }, [theme, init.knot.mood, room]);
+  useEffect(() => applyTheme(theme, init.knot.mood), [theme, init.knot.mood]);
   const done = init.attempt?.solved && init.attempt.mode === 'ranked';
   const noTimer = () => ({ timerFrac: null, timerUrgent: false, beatPhase: 0 });
   return (
@@ -39,11 +34,11 @@ const Splash = ({ api, init }: { api: UnwindApi; init: InitResponse }) => {
         <div className="grain" />
       <main className="splash">
         <div className="splash-hoop" style={{ width: 'min(46vmin, 300px)', height: 'min(46vmin, 300px)', display: 'grid' }}>
-          <Board game={game} theme={theme} room={room} interactive={false} drawState={noTimer} label="Today's tangled knot" />
+          <Board game={game} theme={theme} mood={init.knot.mood} interactive={false} drawState={noTimer} label="Today's tangled knot" />
         </div>
         <div className="splash-info">
           <h1 className="splash-brand">
-            <Lockup size={40} color="var(--logo, var(--accent))" />
+            <Lockup size={40} color="var(--accent)" />
           </h1>
           <p className="splash-line">Every knot hides a little wonder.</p>
           <p className="splash-meta">

@@ -49,11 +49,9 @@ type StartCardProps = {
   playingNow: number;
   reminder: boolean;
   onReminder: (on: boolean) => void;
-  /** Where today's knot is being stitched, e.g. "Oak table". */
-  roomName?: string;
 };
 
-export const StartCard = ({ init, onStart, busy, leaving = false, challenge, playingNow, reminder, onReminder, roomName }: StartCardProps) => {
+export const StartCard = ({ init, onStart, busy, leaving = false, challenge, playingNow, reminder, onReminder }: StartCardProps) => {
   const { knot, attempt, user } = init;
   const guest = !user.username;
   const done = attempt?.solved && attempt.mode === 'ranked';
@@ -76,7 +74,6 @@ export const StartCard = ({ init, onStart, busy, leaving = false, challenge, pla
         <span className="with-icon">
           <UserIcon size={15} /> u/{knot.creator}
         </span>
-        {roomName && <span>{roomName}</span>}
         <LiveCount n={playingNow} />
       </p>
       <div className="card-head">

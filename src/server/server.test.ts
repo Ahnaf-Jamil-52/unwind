@@ -14,7 +14,6 @@ import { scheduler } from './routes/scheduler';
 import { triggers } from './routes/triggers';
 import { loadKnot, type StoredKnot } from './core/knots';
 import { finishedOnClock } from './core/play';
-import { LIBRARY } from '../shared/library';
 import type { ArchiveResponse, InitResponse, LeaderboardResponse, SolveResponse, StartResponse, WallResponse } from '../shared/api';
 
 type Fake = {
@@ -225,14 +224,16 @@ void test('reminders, joining and presence', async () => {
 });
 
 void test('makers and moderators: a drawing goes from the maker to a community post', async () => {
-  const sketch = LIBRARY[20]!;
+  // A little house: a square wall with a roof and a door, as a maker would draw it.
+  const P = (x: number, y: number) => ({ x: x / 100, y: y / 100 });
+  const home = [P(50, 18), P(76, 42), P(76, 78), P(58, 78), P(58, 60), P(42, 60), P(42, 78), P(24, 78), P(24, 42)];
   const draft = {
-    home: sketch.home,
-    edges: sketch.edges.filter((_, i) => sketch.edgeKinds[i] === 'outline'),
+    home,
+    edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 0], [8, 1]],
     answer: 'teapot test',
     aliases: [],
     close: [],
-    mood: sketch.mood,
+    mood: 'dawn',
     motion: 'float',
   };
   F.as('erin');
@@ -264,7 +265,7 @@ void test('the knot library: mods always, judges with the pass code, nobody else
   F.as('mod_alice');
   const lib = await get<{ knots: unknown[] }>('/api/library');
   assert.equal(lib.status, 200);
-  assert.ok(lib.json.knots.length >= 150);
+  assert.equal(lib.json.knots.length, 11, "the eleven hand-made drawings");
   const set = await post<{ code: string }>('/api/mod/judge', { code: 'JUDGE-TEST-1' });
   assert.equal(set.json.code, 'JUDGE-TEST-1');
   F.as('frank');

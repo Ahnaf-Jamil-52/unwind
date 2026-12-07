@@ -20,8 +20,8 @@ The server is done (branch `m1/server-live`, PR to `main`). Every endpoint in `H
 ## 2. How the live game works (what to expect)
 
 - **Daily post**: 00:00 UTC (6:00 am Bangladesh) the scheduler creates "Knot No. N", pins it and unpins yesterday's. 00:05 UTC a safety-net job does it again if midnight failed. Mods can force it any time with the subreddit menu item **Post today's knot** (safe to press twice, it never makes two posts).
-- **Knot order**: one picture a day from the 157 drawings (`ALL_KNOTS` in `src/shared/library.ts`: the 11 hand-made seeds, then 146 library drawings). On Sundays the top-scoring approved community knot is featured instead, if one is waiting.
-- **Rooms**: each knot has its own room (backdrop, fabric, hoop, thread and pin colours), the same for everyone that day. Eleven rooms in `src/client/theme/rooms.ts`.
+- **Knot order**: one picture a day from the 11 hand-made drawings (`SEED_KNOTS` in `src/shared/knots.ts`), in order. On Sundays the top-scoring approved community knot is featured instead, if one is waiting.
+- **Look**: one fixed blue look (`src/client/theme/tokens.ts`); colours never change between knots.
 - **Knot library and judges' pass**: mods always see a library icon in the top bar and a **Knot library** button in Settings. Judges unlock the same with a pass code: a mod sets it in Moderator tools > **Judges**, and it goes in the Devpost submission. Library rounds are unranked practice: no leaderboard, no streak, played locally, ticked on that device.
 - **One ranked attempt per user per knot**. Leaving mid-round and pressing Start again resumes the same attempt (same hearts, guess and peeks; the board itself restarts). After solving, Start becomes an untimed replay.
 - **Streak**: only daily knots solved on their own UTC day count (5 minutes of grace after midnight). Past and community knots never change it. Flair at 3, 7, 30.
@@ -44,9 +44,7 @@ Use at least three accounts: a moderator (A), a normal player (B), and a logged-
 - [ ] Closed parts of the picture fill with colour when all their pins are sewn ("2 of 5 parts filled")
 - [ ] Share sheet: Challenge a friend and Share result open Reddit's share sheet (phone: native share, desktop: copied link); Post as a comment adds a comment under your name
 - [ ] Your sky: no flicker on phone or desktop
-- [ ] Logo readable in every room (cream on walnut, cork, cutting mat, denim, night, velvet)
 - [ ] Ranked round: warmth on first grab (anywhere on the board), pin lifts above the finger on phones, pins lock when dropped close, gold hint after 3 misses, cascades, top counter shows pins sewn (e.g. 3/10), solve when all pins are home
-- [ ] Rooms: tomorrow's knot is in a different room; text and buttons stay readable in dark rooms (cutting mat, denim, night, velvet)
 - [ ] Guess: wrong costs a heart, a near miss is free once, correct shows "Called it at X%" with points; 3 wrong locks guessing but solving still works
 - [ ] Let the song run out, then finish: in-time points are 0
 - [ ] Result card: Score, Details (histogram), Crowd (heat replay, top wrong guess)
@@ -71,7 +69,7 @@ Use at least three accounts: a moderator (A), a normal player (B), and a logged-
 - [ ] Community browser lists approved knots (Top and New); opening one plays it
 
 ### Knot library and judges
-- [ ] A (mod): library icon in the top bar; library opens with 157 drawings, shelves, Not played / Played, Show pictures
+- [ ] A (mod): library icon in the top bar; library opens with the 11 drawings, shelves, Not played / Played, Show pictures
 - [ ] A: play a library drawing; result card shows the answer; Next drawing goes on to an unplayed one; the tile is ticked afterwards
 - [ ] A: Moderator tools > Judges: set a code (4 to 32 letters, digits, dashes)
 - [ ] B (not a mod): no library icon; Settings shows "Judging the hackathon?"; a wrong code says so; the right code opens the library

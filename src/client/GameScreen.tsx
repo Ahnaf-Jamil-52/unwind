@@ -6,7 +6,6 @@ import { KnotGame, type GameEvent } from './game/engine';
 import type { DrawState } from './game/renderer';
 import type { UnwindApi } from './net/api';
 import { applyTheme, BRAND, preferredTheme, prefersReducedMotion, THEMES, type ThemeName } from './theme/tokens';
-import { applyRoom, roomFor } from './theme/rooms';
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
@@ -75,8 +74,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
   // Guided rounds (tutorial, maker test, library practice) hide the daily extras.
   const guided = !!tutorial || !!makerTest || !!practice;
   const knot = init.knot;
-  // Every knot has its own room: backdrop, fabric, hoop, thread and pin colours.
-  const room = useMemo(() => roomFor(knot), [knot]);
   const practiceRef = useRef(practice);
   useEffect(() => {
     practiceRef.current = practice;
@@ -139,10 +136,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
     modeRef.current = mode;
   }, [phase, mode]);
 
-  useEffect(() => {
-    applyTheme(theme, knot.mood);
-    applyRoom(room);
-  }, [theme, knot.mood, room]);
+  useEffect(() => applyTheme(theme, knot.mood), [theme, knot.mood]);
   // Live presence: how many people have this knot open right now.
   useEffect(() => api.watchPresence(knot.id, setPlayingNow), [api, knot.id]);
   useEffect(() => {
@@ -638,7 +632,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
                 <strong>Your knot</strong>
               </div>
             ) : phase === 'intro' ? (
-              <Lockup size={26} color="var(--logo, var(--accent))" />
+              <Lockup size={26} color="var(--accent)" />
             ) : (
               <div className="knot-no">
                 <small>{init.source === 'community' ? 'Community' : mode === 'calm' ? 'Calm' : init.isToday ? 'Daily' : shortDate(knot.date)}</small>
@@ -705,7 +699,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
         <Board
           game={game}
           theme={theme}
-          room={room}
+          mood={knot.mood}
           interactive={phase === 'play'}
           drawState={drawState}
           label={`Knot number ${knot.number}: ${hud.crossings} crossings left. Drag the pins so no threads cross.`}
@@ -740,7 +734,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
               <p className="meta">
                 <span>{SHELVES.find((x) => x.id === practice.shelf)?.label ?? 'Library'}</span>
                 <span>{levelOf({ home: knot.scrambled, anchors: knot.anchors })}</span>
-                <span>{room.name}</span>
               </p>
               <div className="card-head">
                 <h1 className="title" id="lib-start-title">
@@ -759,7 +752,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
           )}
           {showStart && !guided && (
             <StartCard
-              roomName={room.name}
               init={init}
               onStart={(m) => void start(m)}
               busy={busy}
@@ -875,7 +867,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
         <Spotlight step={TOUR[tourStep]!} index={tourStep} total={TOUR.length} onNext={() => setTourStep((s) => s + 1)} pinAt={knot.anchors[0] !== undefined ? knot.scrambled[knot.anchors[0]]! : null} />
       )}
       {patchOn && solve && (
-        <LivingPatch reveal={solve.reveal} edges={outlineEdges} room={room} accent={BRAND.ocean} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
+        <LivingPatch reveal={solve.reveal} edges={outlineEdges} theme={theme} accent={BRAND.ocean} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
       )}
       {guessOpen && (
         <GuessSheet

@@ -6,7 +6,7 @@ import type { LibraryKnot } from '../../shared/api';
 import { SHELVES, type Shelf } from '../../shared/shelves';
 import type { UnwindApi } from '../net/api';
 import { audio } from '../audio/engine';
-import { roomFor } from '../theme/rooms';
+import { BRAND } from '../theme/tokens';
 import { CloseIcon } from './icons';
 
 const PLAYED_KEY = 'unwind-library-played';
@@ -37,26 +37,18 @@ export const levelOf = (k: Pick<LibraryKnot, 'home' | 'anchors'>): 'Easy' | 'Med
   return free <= 9 ? 'Easy' : free <= 14 ? 'Medium' : 'Hard';
 };
 
-/** Relative luminance of a #rrggbb colour, 0 (black) to 1 (white). */
-const lum = (hex: string): number => {
-  const n = parseInt(hex.replace('#', '').slice(0, 6), 16);
-  if (Number.isNaN(n)) return 1;
-  return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
-};
-
 const shelfName = (id: Shelf) => SHELVES.find((x) => x.id === id)?.label ?? 'Library';
 
-/** The finished picture as a small drawing (outline threads only), on its room's fabric. */
+/** The finished picture as a small drawing (outline threads only), on cream fabric. */
 const Thumb = ({ k }: { k: LibraryKnot }) => {
-  const room = roomFor(k);
-  const ink = lum(room.fabric) < 0.45 ? '#F4EBDD' : room.stitch;
+  const ink = BRAND.ink;
   const S = 64;
   const lines = k.edges
     .map(([a, b], i) => (k.edgeKinds[i] === 'outline' ? `M${(k.home[a]!.x * S).toFixed(1)} ${(k.home[a]!.y * S).toFixed(1)}L${(k.home[b]!.x * S).toFixed(1)} ${(k.home[b]!.y * S).toFixed(1)}` : ''))
     .join('');
   return (
     <svg className="lib-thumb" viewBox={`0 0 ${S} ${S}`} aria-hidden="true">
-      <circle cx={S / 2} cy={S / 2} r={S * 0.47} fill={room.fabric} />
+      <circle cx={S / 2} cy={S / 2} r={S * 0.47} fill={BRAND.cream} />
       <path d={lines} stroke={ink} strokeWidth={1.6} strokeLinecap="round" fill="none" />
     </svg>
   );

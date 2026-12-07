@@ -1,14 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
+import type { Mood } from '../../shared/api';
 import type { KnotGame } from '../game/engine';
 import { BoardRenderer, type DrawState } from '../game/renderer';
-import type { Room } from '../theme/rooms';
 import type { Theme } from '../theme/tokens';
 
 type BoardProps = {
   game: KnotGame;
   theme: Theme;
-  /** The knot's room: fabric, hoop, thread and pin colours. */
-  room: Room;
+  mood: Mood;
   interactive: boolean;
   drawState: () => DrawState;
   /** Optional cap on the board size in CSS px. */
@@ -27,7 +26,7 @@ const MAX_ZOOM = 2.5;
 /** Board zoom: screen = translate(tx, ty) + s * local (CSS px, origin at the board's top left). */
 type View = { s: number; tx: number; ty: number };
 
-export const Board = ({ game, theme, room, interactive, drawState, maxSize, children, label, className }: BoardProps) => {
+export const Board = ({ game, theme, mood, interactive, drawState, maxSize, children, label, className }: BoardProps) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<BoardRenderer | null>(null);
@@ -83,7 +82,7 @@ export const Board = ({ game, theme, room, interactive, drawState, maxSize, chil
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const r = new BoardRenderer(canvas, theme, room);
+    const r = new BoardRenderer(canvas, theme, mood);
     rendererRef.current = r;
     if (sizeRef.current) r.resize(sizeRef.current);
     let raf = 0;
@@ -96,17 +95,13 @@ export const Board = ({ game, theme, room, interactive, drawState, maxSize, chil
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-    // The renderer lives as long as the game; theme and room changes are pushed into it below.
+    // The renderer lives as long as the game and mood.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game]);
+  }, [game, mood]);
 
   useEffect(() => {
     rendererRef.current?.setTheme(theme);
   }, [theme]);
-
-  useEffect(() => {
-    rendererRef.current?.setRoom(room);
-  }, [room]);
 
   useEffect(() => {
     if (size) rendererRef.current?.resize(size);

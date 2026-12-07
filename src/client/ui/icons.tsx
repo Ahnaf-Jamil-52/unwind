@@ -214,11 +214,3 @@ export const PinIcon = ({ size = 20 }: Ic) => (
     <path d="M8.6 8.6 L15.4 15.4 M15.4 8.6 L8.6 15.4" strokeWidth="1.8" />
   </svg>
 );
-
-/** Shelves of books: the knot library. */
-export const LibraryIcon = ({ size = 22 }: Ic) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M5 4 v16 M9 4 v16 M13.5 5.5 l4 14" />
-    <path d="M3 20 h18" />
-  </svg>
-);

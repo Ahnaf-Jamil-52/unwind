@@ -4,7 +4,7 @@ import './styles/unwind.css';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getShareData } from '@devvit/web/client';
-import type { ChallengeData, InitResponse, LibraryKnot } from '../shared/api';
+import type { ChallengeData, InitResponse } from '../shared/api';
 import { GameScreen } from './GameScreen';
 import { connectApi, type UnwindApi } from './net/api';
 import { audio } from './audio/engine';
@@ -16,7 +16,6 @@ import { BRAND_KNOT_PALETTE, TUTORIAL_HOUSE, type SeedKnot } from './content/kno
 import { KnotMaker } from './ui/KnotMaker';
 import { ModTools } from './ui/ModTools';
 import type { BuiltKnot, KnotDraft } from '../shared/maker';
-import { LibrarySheet, markPlayed, readPlayed } from './ui/library';
 
 const TUTORIAL_KEY = 'unwind-tutorial-done';
 
@@ -62,11 +61,6 @@ const App = () => {
   const [testFrom, setTestFrom] = useState<'maker' | 'mod'>('maker');
   const [failed, setFailed] = useState(false);
   const [intro, setIntro] = useState(true);
-  // Knot library (moderators and judges): practice rounds on any drawing, played locally and unranked.
-  // Preview shortcut: ?library=open starts with the library open (it only shows once connected).
-  const [libraryOpen, setLibraryOpen] = useState(() => new URLSearchParams(location.search).get('library') === 'open');
-  const [played, setPlayed] = useState(readPlayed);
-  const [practice, setPractice] = useState<{ api: UnwindApi; init: InitResponse; knot: LibraryKnot; list: LibraryKnot[] } | null>(null);
   useEffect(() => {
     applyPrefClasses();
     audio.setMusicOn(getPrefs().music);
@@ -149,47 +143,6 @@ const App = () => {
     }
   };
 
-  const playLibrary = async (k: LibraryKnot, list: LibraryKnot[]) => {
-    setLibraryOpen(false);
-    const api = createMockApi(undefined, { ...k, id: `lib_${k.id}` });
-    const init = await api.init();
-    audio.startMusic(init.knot.mood, init.knot.bpm);
-    setPractice({ api, init, knot: k, list });
-  };
-  /** The next drawing: the first one after this that has not been played yet, else simply the next. */
-  const nextLibrary = () => {
-    if (!practice) return;
-    const { list, knot } = practice;
-    const at = list.findIndex((k) => k.id === knot.id);
-    const after = [...list.slice(at + 1), ...list.slice(0, at)];
-    const pick = after.find((k) => !played[k.id] && k.id !== knot.id) ?? after[0];
-    if (pick) void playLibrary(pick, list);
-  };
-  const leavePractice = () => {
-    setPractice(null);
-    setLibraryOpen(true);
-    if (conn) audio.startMusic(conn.init.knot.mood, conn.init.knot.bpm);
-  };
-  const redeemJudge = async (code: string) => {
-    if (!conn) return { ok: false, message: 'Still loading. Try again.' };
-    const res = await conn.api.redeemJudge(code);
-    if (res.ok) setConn((c) => (c ? { ...c, init: { ...c.init, user: { ...c.init.user, library: true } } } : c));
-    return res;
-  };
-  // Preview shortcut: ?lib=<number> starts that library drawing.
-  useEffect(() => {
-    if (!conn?.api.isMock) return;
-    const q = new URLSearchParams(location.search);
-    const n = Number(q.get('lib'));
-    if (n > 0)
-      void conn.api.library().then(({ knots }) => {
-        const k = knots.find((x) => x.number === n);
-        if (k) void playLibrary(k, knots);
-      });
-    // Runs once when the connection is ready.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conn?.api]);
-
   const openCommunity = async (knotId: string): Promise<boolean> => {
     if (!conn) return false;
     try {
@@ -216,25 +169,7 @@ const App = () => {
   };
   return (
     <>
-      {conn && practice && !makerTest ? (
-        <GameScreen
-          key={`${practice.init.knot.id}-${practice.knot.number}`}
-          api={practice.api}
-          init={practice.init}
-          challenge={null}
-          onOpenDay={openDay}
-          practice={{
-            number: practice.knot.number,
-            shelf: practice.knot.shelf,
-            onExit: leavePractice,
-            onNext: nextLibrary,
-            onSolved: (r) => {
-              markPlayed(practice.knot.id, r);
-              setPlayed(readPlayed());
-            },
-          }}
-        />
-      ) : conn && makerTest ? (
+      {conn && makerTest ? (
         <GameScreen
           key={makerTest.init.knot.id}
           api={makerTest.api}
@@ -256,8 +191,6 @@ const App = () => {
           onMake={openMaker}
           onModerate={() => setModOpen(true)}
           onOpenCommunity={openCommunity}
-          onLibrary={() => setLibraryOpen(true)}
-          onJudgeCode={redeemJudge}
         />
       ) : (
         <>
@@ -284,9 +217,6 @@ const App = () => {
             }
           }}
         />
-      )}
-      {libraryOpen && conn && (
-        <LibrarySheet api={conn.api} played={played} onPlay={(k, list) => void playLibrary(k, list)} onClose={() => setLibraryOpen(false)} />
       )}
       {modOpen && conn && (
         <ModTools api={conn.api} hidden={!!makerTest} onClose={() => setModOpen(false)} onTest={(b) => void testKnot(b, 'mod')} />

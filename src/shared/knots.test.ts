@@ -1,35 +1,30 @@
 /// <reference types="node" />
-// Every drawing in the daily queue and the knot library must be playable and fair.
+// Every drawing in the daily queue must be playable and fair.
 // Run with `npm run test:unit`.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { countCrossings, LOCK } from './geometry';
-import { ALL_KNOTS } from './library';
-import { SHELVES } from './shelves';
 import { SEED_KNOTS } from './knots';
 import { scrambleKnot } from './scramble';
 
-const outlineOf = (k: (typeof ALL_KNOTS)[number]) => k.edges.filter((_, i) => k.edgeKinds[i] === 'outline');
+const outlineOf = (k: (typeof SEED_KNOTS)[number]) => k.edges.filter((_, i) => k.edgeKinds[i] === 'outline');
 
-void test('the library is the eleven hand-made drawings, each on a shelf', () => {
-  assert.equal(ALL_KNOTS.length, SEED_KNOTS.length);
-  assert.equal(ALL_KNOTS.length, 11);
-  const shelves = new Set(SHELVES.map((x) => x.id));
-  ALL_KNOTS.forEach((k) => assert.ok(shelves.has(k.shelf), `${k.answer} is on an unknown shelf`));
+void test('the daily queue is the eleven hand-made drawings', () => {
+  assert.equal(SEED_KNOTS.length, 11);
 });
 
 void test('ids, numbers and answers are unique', () => {
-  const ids = new Set(ALL_KNOTS.map((k) => k.id));
-  assert.equal(ids.size, ALL_KNOTS.length, 'duplicate id');
-  const answers = new Set(ALL_KNOTS.map((k) => k.answer));
-  assert.equal(answers.size, ALL_KNOTS.length, 'duplicate answer');
-  ALL_KNOTS.forEach((k, i) => assert.equal(k.number, i + 1, `${k.id} is numbered ${k.number}`));
+  const ids = new Set(SEED_KNOTS.map((k) => k.id));
+  assert.equal(ids.size, SEED_KNOTS.length, 'duplicate id');
+  const answers = new Set(SEED_KNOTS.map((k) => k.answer));
+  assert.equal(answers.size, SEED_KNOTS.length, 'duplicate answer');
+  SEED_KNOTS.forEach((k, i) => assert.equal(k.number, i + 1, `${k.id} is numbered ${k.number}`));
 });
 
 /** Hand-made knots may use the whole board (pins are clamped at 0.455). */
 void test('every drawing sits inside the playable disc, untangled', () => {
-  for (const k of ALL_KNOTS) {
+  for (const k of SEED_KNOTS) {
     const limit = 0.455;
     for (const p of k.home) {
       const r = Math.hypot(p.x - 0.5, p.y - 0.5);
@@ -40,7 +35,7 @@ void test('every drawing sits inside the playable disc, untangled', () => {
 });
 
 void test('answers are accepted and anchors are set', () => {
-  for (const k of ALL_KNOTS) {
+  for (const k of SEED_KNOTS) {
     assert.ok(k.aliases.includes(k.answer), `${k.answer} is not among its own aliases`);
     assert.ok(k.anchors.length >= 1 && k.anchors.length <= 3, `${k.answer} has ${k.anchors.length} anchors`);
     // A drawing with a closed loop has an area to embroider; an open line (a question mark) may not.
@@ -50,7 +45,7 @@ void test('answers are accepted and anchors are set', () => {
 });
 
 void test('every drawing scrambles into a fair tangle', () => {
-  for (const k of ALL_KNOTS) {
+  for (const k of SEED_KNOTS) {
     const s = scrambleKnot(k, k.seed, [20, 28]);
     const crossings = countCrossings(s, k.edges);
     assert.ok(crossings >= 6, `${k.answer} starts with only ${crossings} crossings`);

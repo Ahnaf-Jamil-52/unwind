@@ -9,15 +9,13 @@ import { applyTheme, BRAND, preferredTheme, prefersReducedMotion, THEMES, type T
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
-import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, LibraryIcon, PinIcon, SettingsIcon } from './ui/icons';
+import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, PinIcon, SettingsIcon } from './ui/icons';
 import { SettingsSheet } from './ui/settings';
 import { Mascot } from './ui/Mascot';
 import { WallSheet } from './ui/wall';
 import { CalendarSheet } from './ui/calendar';
 import { CoachLine, GhostTouch, Spotlight, TOUR, TutorialDone, TutorialStart } from './ui/Coach';
 import { countCrossings, type Pt } from '../shared/geometry';
-import { levelOf } from './ui/library';
-import { SHELVES, type Shelf } from '../shared/shelves';
 import { LeaderboardSheet, ShareSheet } from './ui/social';
 import { byName, withArticle } from './ui/format';
 import { GuessSheet, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
@@ -54,30 +52,12 @@ type GameScreenProps = {
   onModerate?: (() => void) | undefined;
   /** Start the tutorial again (from Settings). */
   onTutorial?: (() => void) | undefined;
-  /** Open the knot library (moderators and judges). */
-  onLibrary?: (() => void) | undefined;
-  /** A library practice round: unranked, played locally, with a way on to the next drawing. */
-  practice?:
-    | {
-        number: number;
-        shelf: Shelf;
-        onExit: () => void;
-        onNext: () => void;
-        onSolved: (r: { moves: number; score: number | null }) => void;
-      }
-    | undefined;
-  /** Settings: unlock the library with the judges' pass code. Resolves the message to show. */
-  onJudgeCode?: ((code: string) => Promise<{ ok: boolean; message: string }>) | undefined;
 };
 
-export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, tutorial, onTutorial, makerTest, onMake, onModerate, onLibrary, practice, onJudgeCode }: GameScreenProps) => {
-  // Guided rounds (tutorial, maker test, library practice) hide the daily extras.
-  const guided = !!tutorial || !!makerTest || !!practice;
+export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, tutorial, onTutorial, makerTest, onMake, onModerate }: GameScreenProps) => {
+  // Guided rounds (tutorial, maker test) hide the daily extras.
+  const guided = !!tutorial || !!makerTest;
   const knot = init.knot;
-  const practiceRef = useRef(practice);
-  useEffect(() => {
-    practiceRef.current = practice;
-  });
   const themeName: ThemeName = preferredTheme();
   const theme = THEMES[themeName];
   const [game, setGame] = useState(() => new KnotGame(knot));
@@ -260,7 +240,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
       }, 4200);
       vibrate(30);
       setSolve(res);
-      practiceRef.current?.onSolved({ moves: game.moves, score: res.score?.total ?? null });
       setPhase('reveal');
       setTimeout(() => setShowAnswer(true), game.reducedMotion ? 400 : 2900);
       if (!game.reducedMotion) {
@@ -636,11 +615,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
                 <small>Tutorial</small>
                 <strong>How to play</strong>
               </div>
-            ) : practice && phase !== 'intro' ? (
-              <div className="knot-no">
-                <small>Library</small>
-                <strong>No. {practice.number}</strong>
-              </div>
             ) : makerTest && phase !== 'intro' ? (
               <div className="knot-no">
                 <small>Testing</small>
@@ -676,16 +650,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
             {makerTest && phase !== 'reveal' && (
               <button className="btn is-text is-on-bg" onClick={() => (audio.tap(), makerTest.onExit())}>
                 Back
-              </button>
-            )}
-            {practice && phase !== 'reveal' && (
-              <button className="btn is-text is-on-bg" onClick={() => (audio.tap(), practice.onExit())}>
-                Library
-              </button>
-            )}
-            {!guided && onLibrary && init.user.library && phase !== 'play' && phase !== 'reveal' && (
-              <button className="icon-btn fade-swap" onClick={() => (audio.swish(), onLibrary())} aria-label="Knot library">
-                <LibraryIcon />
               </button>
             )}
             {tutorial && phase === 'play' && (
@@ -744,27 +708,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
               </button>
             </div>
           )}
-          {showStart && practice && (
-            <div className={`surface start-card ${leaving ? 'is-leaving' : ''}`} role="region" aria-labelledby="lib-start-title">
-              <p className="meta">
-                <span>{SHELVES.find((x) => x.id === practice.shelf)?.label ?? 'Library'}</span>
-                <span>{levelOf({ home: knot.scrambled, anchors: knot.anchors })}</span>
-              </p>
-              <div className="card-head">
-                <h1 className="title" id="lib-start-title">
-                  Library No. {practice.number}
-                </h1>
-                <Mascot mood="think" size={64} />
-              </div>
-              <p className="body">A practice round. Guess early for more points. Nothing goes on the leaderboard.</p>
-              <button className="btn is-primary is-wide" disabled={busy} onClick={() => void start('ranked')}>
-                Start
-              </button>
-              <button className="btn is-text" disabled={busy} onClick={() => void start('calm')}>
-                Play without a timer
-              </button>
-            </div>
-          )}
           {showStart && !guided && (
             <StartCard
               init={init}
@@ -799,35 +742,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
                   {makerTest.forMod ? 'Back to the review' : 'Back to the maker'}
                 </button>
               </div>
-            </div>
-          )}
-          {phase === 'result' && solve && practice && (
-            <div className="surface result" role="dialog" aria-labelledby="lib-done">
-              <div className="card-head">
-                <div>
-                  <p className="meta">Library No. {practice.number}</p>
-                  <h2 className="title" id="lib-done">
-                    {withArticle(solve.reveal.answer)}
-                  </h2>
-                </div>
-                <Mascot mood="cheer" size={88} yarn />
-              </div>
-              <p className="body">
-                {solve.score
-                  ? `${solve.score.total} points. ${solve.score.calledAtP !== null ? `Called it at ${Math.round(solve.score.calledAtP * 100)}%` : 'No guess'}, ${game.moves} moves.`
-                  : `Unwound in ${game.moves} moves.`}
-              </p>
-              <div className="actions">
-                <button className="btn is-primary" onClick={() => (audio.swish(), practice.onNext())}>
-                  Next drawing
-                </button>
-                <button className="btn is-secondary" onClick={() => (audio.tap(), practice.onExit())}>
-                  Library
-                </button>
-              </div>
-              <button className="btn is-text is-inline-meta" onClick={() => void start('calm')}>
-                Play it again
-              </button>
             </div>
           )}
           {phase === 'result' && solve && !guided && (
@@ -961,15 +875,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
                   onTutorial();
                 }
           }
-          onLibrary={
-            guided || !onLibrary || !init.user.library
-              ? undefined
-              : () => {
-                  setSettingsOpen(false);
-                  onLibrary();
-                }
-          }
-          onJudgeCode={guided || !init.user.username || init.user.library ? undefined : onJudgeCode}
         />
       )}
       <Toast toast={toast} />

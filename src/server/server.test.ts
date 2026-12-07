@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // The whole server, end to end, as Reddit would call it: the real Hono routes against an in-memory
-// Devvit (tests/fake-devvit.ts). One day of play by a few players, then makers, moderators, judges
+// Devvit (tests/fake-devvit.ts). One day of play by a few players, then makers, moderators
 // and every scheduled job. Run with `npm run test:unit`.
 
 import assert from 'node:assert/strict';
@@ -123,7 +123,6 @@ void test('logged-out visitors get the tangle but never the answer or the homes'
   assert.ok(!('home' in r.json.knot), 'homes not sent');
   assert.ok((r.json.knot.regions ?? []).length >= 1, 'closed parts sent as pin ids (for fills)');
   assert.ok(r.json.knot.songSeconds >= 70 && r.json.knot.songSeconds <= 140, 'clock scales with the knot');
-  assert.equal(r.json.user.library, false);
 });
 
 void test('a ranked round: hearts, early guess points, in-time bonus, one score per player', async () => {
@@ -289,27 +288,12 @@ void test('makers and moderators: a drawing goes from the maker to a community p
   assert.equal(stats.status, 200);
 });
 
-void test('the knot library: mods always, judges with the pass code, nobody else', async () => {
-  F.as('frank');
-  assert.equal((await get('/api/library')).status, 403);
-  F.as('mod_alice');
-  const lib = await get<{ knots: unknown[] }>('/api/library');
-  assert.equal(lib.status, 200);
-  assert.equal(lib.json.knots.length, 11, "the eleven hand-made drawings");
-  const set = await post<{ code: string }>('/api/mod/judge', { code: 'JUDGE-TEST-1' });
-  assert.equal(set.json.code, 'JUDGE-TEST-1');
-  F.as('frank');
-  const wrong = await post<{ ok: boolean }>('/api/judge', { code: 'nope-nope' });
-  assert.equal(wrong.json.ok, false);
-  const right = await post<{ ok: boolean }>('/api/judge', { code: 'judge-test-1' });
-  assert.equal(right.json.ok, true);
-  assert.equal((await get('/api/library')).status, 200);
-  const init = await get<InitResponse>('/api/init');
-  assert.equal(init.json.user.library, true);
-});
-
 void test('the install trigger and unknown endpoints', async () => {
   const t = await post('/internal/triggers/on-app-install');
   assert.ok(t.status === 200, `install trigger ${t.status}`);
   assert.equal((await get('/api/nope')).status, 404);
+  // Judges play what players play: there is no library and no pass code.
+  F.as('mod_alice');
+  assert.equal((await get('/api/library')).status, 404);
+  assert.equal((await post('/api/judge', { code: 'ANY-CODE' })).status, 404);
 });

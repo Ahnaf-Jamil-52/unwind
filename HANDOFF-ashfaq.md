@@ -5,7 +5,7 @@ Deadline: Tue Dec 8 2026, 6:00 pm PT (Dec 9, 08:00 Bangladesh). Code freeze Tue 
 
 The server is done (branch `m1/server-live`, PR to `main`). Every endpoint in `HANDOFF-ahnaf.md` section 4 is real, backed by Redis, and the scheduler posts a new knot every day. Your job: break it on real devices and ship the submission.
 
-> **Read this first: r/UnwindGame was banned on 2026-12-07 for Reddit rule 2 (spam and content manipulation).** The old version of this checklist asked one tester to use several accounts and to join the subreddit "from each account so the Community leaderboard has rows". To Reddit, one person running several accounts that join, comment and vote in a brand-new community looks exactly like manipulation. The game now lives on **r/Unwindit**. Follow section 0 without exception.
+> **Read this first.** The game lives on **r/Unwindit**. Reddit's rule 2 forbids spam and content manipulation, and one person running several accounts that join, comment and vote in a new community looks exactly like that. Follow section 0 without exception.
 
 ## 0. Reddit safety rules (no exceptions)
 
@@ -23,7 +23,7 @@ The server is done (branch `m1/server-live`, PR to `main`). Every endpoint in `H
 
 | What | Where |
 |---|---|
-| Test subreddit | r/Unwindit (must stay public, under 200 members). r/UnwindGame was banned. Devvit also made r/unwindit_dev for `npm run dev` playtests |
+| Test subreddit | r/Unwindit (must stay public, under 200 members). Devvit also made r/unwindit_dev for `npm run dev` playtests |
 | App listing | https://developers.reddit.com/apps/unwindit |
 | Today's post | open r/Unwindit, it is pinned |
 | Local client preview (mock, no server) | `npm run dev:ui` then http://127.0.0.1:5173/game.html |
@@ -34,14 +34,14 @@ The server is done (branch `m1/server-live`, PR to `main`). Every endpoint in `H
 - **Daily post**: 00:00 UTC (6:00 am Bangladesh) the scheduler creates "Knot No. N", pins it and unpins yesterday's. 00:05 UTC a safety-net job does it again if midnight failed. Mods can force it any time with the subreddit menu item **Post today's knot** (safe to press twice, it never makes two posts).
 - **Knot order**: one picture a day from the 11 hand-made drawings (`SEED_KNOTS` in `src/shared/knots.ts`), in order. On Sundays the top-scoring approved community knot is featured instead, if one is waiting.
 - **Look**: one fixed blue look (`src/client/theme/tokens.ts`); colours never change between knots.
-- **Knot library and judges' pass**: mods always see a library icon in the top bar and a **Knot library** button in Settings. Judges unlock the same with a pass code: a mod sets it in Moderator tools > **Judges**, and it goes in the Devpost submission. Library rounds are unranked practice: no leaderboard, no streak, played locally, ticked on that device.
+- **Judges**: no special access. They play exactly what players see: today's knot, and past days from the calendar.
 - **One ranked attempt per user per knot**. Leaving mid-round and pressing Start again resumes the same attempt (same hearts, guess and peeks; the board itself restarts). After solving, Start becomes an untimed replay.
 - **Streak**: only daily knots solved on their own UTC day count (5 minutes of grace after midnight). Past and community knots never change it. Flair at 3, 7, 30.
 - **Logged out**: untimed only, nothing saved.
 - **Tutorial**: runs locally in the client. The server marks it done when the player first starts a real round.
 - **Knot maker**: mods can always make knots. Mods add makers in Moderator tools > Makers. Approving a knot creates a community post and messages the maker; rejecting messages them the reason.
 - **Share**: the share sheet shows a spoiler-free result card picture (drawn by the server: the starting tangle, score, when you called it, moves). **Post to the comments** posts it once per player per knot, as the player; if Reddit refuses the user action, the app posts it as `name shared: ...` (no u/ mention). If the subreddit does not allow pictures in comments, the comment is text with a link to the picture. **Save image** opens the picture on i.redd.it to save or send anywhere. **Share link** and **Challenge** open Reddit's share sheet.
-- **Pictures in comments**: turn on Mod Tools > General settings > Posts and comments > **Media in comments: Images**, so result cards show inline.
+- **Pictures in comments**: on for r/Unwindit (Mod Tools > General settings > Posts and comments > Media in comments: Images), so result cards show inline.
 - **Reminder push**: 15:00 UTC to opted-in players who have not solved today's knot yet ("Knot No. N is ready"). Push copy may need Devvit admin approval; if pushes never arrive, that is why.
 - **Knot maker polish** uses the built-in tidy and word bank (no outside model: that needs an admin-approved domain).
 
@@ -82,14 +82,6 @@ Roles: A is a moderator (one teammate's own account), B is a different teammate 
 - [ ] Streak sky shows a constellation per solved day
 - [ ] Community browser lists approved knots (Top and New); opening one plays it
 
-### Knot library and judges
-- [ ] A (mod): library icon in the top bar; library opens with the 11 drawings, shelves, Not played / Played, Show pictures
-- [ ] A: play a library drawing; result card shows the answer; Next drawing goes on to an unplayed one; the tile is ticked afterwards
-- [ ] A: Moderator tools > Judges: set a code (4 to 32 letters, digits, dashes)
-- [ ] B (not a mod): no library icon; Settings shows "Judging the hackathon?"; a wrong code says so; the right code opens the library
-- [ ] B: B's daily ranked attempt and streak are unchanged by library rounds
-- [ ] C (logged out): no pass field, no library
-
 ### Maker and mod
 - [ ] A (mod) adds B as a maker in Moderator tools > Makers
 - [ ] B: draw, Polish, test-solve, submit; queue position shown
@@ -116,13 +108,11 @@ If something fails: note account, device, time (UTC) and what you pressed, and r
 - [ ] Each teammate plays the daily on their own account, as they normally would (no extra accounts, no coordinated voting)
 - [ ] Teammates who want to can become makers and submit a real drawing or two for the Community tab
 - [ ] Keep the subreddit public and under 200 members; set a banner, a description that says it is the home of the Unwind daily puzzle game (a Reddit Developer Platform hackathon entry), and rules (PG, be kind, no spam)
-- [ ] Mod Tools: allow images in comments (for result cards)
 - [ ] Optional: install https://developers.reddit.com/apps/devvit-dev-bot so admins can join
 
 ## 5. Submission (Devpost)
 
 - [ ] App listing link: https://developers.reddit.com/apps/unwindit
-- [ ] Judges' pass code (set in Moderator tools > Judges) written in the submission, with one line: "Open Settings in the game, enter the code, then tap the library icon to play every drawing"
 - [ ] Demo post link: today's pinned post on r/Unwindit (public)
 - [ ] README.md in the repo root describes the game and how to play (done; update if anything changes)
 - [ ] Video under 60 s (script: plan.md section 14), public on YouTube
@@ -134,7 +124,7 @@ If something fails: note account, device, time (UTC) and what you pressed, and r
 ```bash
 npm install
 npm run deploy                         # types, lint, upload a new version
-npm run test:unit                      # checks every drawing in the library
+npm run test:unit                      # every drawing, and the whole server against a simulated Reddit
 npx devvit install r/Unwindit         # install or update the latest uploaded version
 npx devvit logs r/Unwindit            # live server logs
 npm run dev                            # playtest: auto-reinstalls on save, streams logs

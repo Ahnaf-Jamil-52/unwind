@@ -59,12 +59,11 @@ The app only acts when a player asks, and never invents activity:
 - The 11 drawings are credited to Unwind, not to made-up usernames. Community knots credit their real maker.
 - Test with one account per person. Multi-player flows are covered by `npm run test:unit` against a simulated Reddit.
 
-## Moderators and judges
+## Moderators
 
 - Menu item **Post today's knot** (subreddit menu) makes sure today's post exists. The scheduler normally does this at 00:00 UTC.
-- In the game: **Moderator tools** open the review queue (play-test, edit words, approve or reject), the list of approved knot makers, and the **Judges** tab.
-- **Knot library**: the 11 hand-made drawings (whale, bird, cat, sailboat, rocket, fish, tree, umbrella, mushroom, key, crown) on five shelves. Players get one ranked knot a day, in that order. Moderators, and judges who enter the pass code, can play any drawing at any time as an unranked practice round (no leaderboard, no streak). Played drawings are ticked on that device.
-- **Judges' pass**: a moderator sets a code in Moderator tools > Judges. A judge opens Settings, types the code under "Judging the hackathon?", and the library opens for their account. Wrong codes are limited to 8 an hour. The library answers are only ever sent to moderators and pass holders.
+- In the game: **Moderator tools** open the review queue (play-test, edit words, approve or reject) and the list of approved knot makers.
+- The daily queue is the 11 hand-made drawings (whale, bird, cat, sailboat, rocket, fish, tree, umbrella, mushroom, key, crown), one a day in that order. Everyone, judges included, plays exactly what players see: today's knot, and past days from the calendar.
 
 ## Development
 
@@ -81,7 +80,7 @@ npm run lint
 npm run deploy      # types, lint, devvit upload
 ```
 
-Preview URL switches (mock only): `?knot=1..11`, `?reset=1`, `?tutorial=1|0`, `?guest=1`, `?maker=0`, `?mod=0`, `?flair=1`, `?library=open`, `?library=0` (no library; the preview pass code is `JUDGE-2026`), `?lib=N` (play library drawing N).
+Preview URL switches (mock only): `?knot=1..11`, `?reset=1`, `?tutorial=1|0`, `?guest=1`, `?maker=0`, `?mod=0`, `?flair=1`.
 
 ### Layout
 
@@ -89,7 +88,7 @@ Preview URL switches (mock only): `?knot=1..11`, `?reset=1`, `?tutorial=1|0`, `?
 |---|---|
 | `src/client` | React client: board renderer, game engine, audio, screens |
 | `src/server` | Hono server on Devvit: API routes, scheduler jobs, Redis storage |
-| `src/shared` | Shared by both: API types, geometry, seed knots, the drawing library, scrambler, knot maker rules |
+| `src/shared` | Shared by both: API types, geometry, seed knots, scrambler, knot maker rules, the share card |
 | `devvit.json` | Devvit config: entrypoints, permissions, scheduler, menu, triggers |
 
 ### Server data (Redis)
@@ -105,7 +104,6 @@ Preview URL switches (mock only): `?knot=1..11`, `?reset=1`, `?tutorial=1|0`, `?
 | `wrong:{knotId}`, `wrongvotes:{knotId}` | Wrong-guess wall |
 | `user:{name}`, `friends:{name}`, `members`, `makers` | Players, friends, joined members, approved makers |
 | `pending`, `pending:{id}`, `community:top`, `community:new` | Knot maker queue and community knots |
-| `judge:code`, `judges`, `judgetries:{name}` | Judges' pass code, pass holders, wrong tries this hour |
 
 ## Credits
 

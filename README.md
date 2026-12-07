@@ -11,9 +11,10 @@ Built with Devvit Web for Reddit's Game of the Day Hackathon 2026.
 1. Open today's knot post and tap **Play**.
 2. Every pin has one true home. Pick one up: the halo pulses faster and warmer, anywhere on the board, and the note slides into tune as you get close. On phones the pin lifts above your finger so you can see it.
 3. Drop a pin near its home and it is sewn in place. A pin whose neighbours are all sewn glides home by itself. Miss three times and a gold hint shows where one pin belongs. The counter at the top shows pins sewn.
-4. Know what the picture is? Tap **Guess**. The earlier you call it, the more points (up to 600). You have three hearts; a near miss is free once.
-5. Finish before the song ends for the in-time bonus, beat par for move points, and release the last pin on the beat for a perfect cadence.
-6. The finished embroidery comes alive. Your result card shows your score, how the crowd guessed, a heat replay of where everyone dragged, and the funniest wrong guesses.
+4. When every pin around a closed part of the picture is sewn (a cat's ear, a sail), that part fills with satin. The picture paints itself as you go, so you can read it long before the end.
+5. Know what the picture is? Tap **Guess**. The earlier you call it, the more points (up to 600). You have three hearts; a near miss is free once.
+6. Finish before the clock runs out for the in-time bonus, beat par for move points, and release the last pin on the beat for a perfect cadence. The clock is 45 seconds plus 5 per pin (75 to 140 s). It starts at your first touch, not at Start, and pauses while the guess box or settings are open or the app is in the background.
+7. The finished embroidery comes alive. Your result card shows your score, how the crowd guessed, a heat replay of where everyone dragged, and the funniest wrong guesses.
 
 One ranked attempt per day. Play again untimed as often as you like. Logged-out visitors can play untimed; nothing is saved.
 
@@ -22,15 +23,19 @@ One ranked attempt per day. Play again untimed as often as you like. Logged-out 
 | Part | Rule | Max |
 |---|---|---|
 | Guess | `600 x (1 - p)^1.2`, where p is your progress when you call it | 600 |
-| In time | Solved before the song ends | 250 |
+| In time | Solved before the clock runs out (time on the clock, pauses excluded) | 250 |
 | Moves | 50 at par, +15 per move under, -10 per move over | 100 |
 | On the beat | Last pin released within 120 ms of a beat | 50 |
 
 Progress p is the larger of the share of pins sewn home and half the share of pin homes you have peeked, so reading every home early never pays.
 
+### Tangles
+
+Each pin starts 0.17 to 0.33 board widths from its home, in a random direction, nudged until the crossings land in the day's band. The tangle keeps the drawing's rough mass (a tall rocket makes a tall tangle) but never its outline, and no pin has to cross the whole hoop.
+
 ### Rooms
 
-Every knot is stitched somewhere different: a blue studio, an oak table, a picnic cloth, a quilting room, a cutting mat, a denim bench, a night lamp, a cork board, a window seat, a velvet sewing box or a wool basket. Each room brings its own fabric (linen, aida, felt, denim, quilt, satin), hoop and thread colours. Everyone sees the same room on the same day.
+Every knot is stitched somewhere different: a blue studio, a walnut table, a picnic cloth, a quilting room, a cutting mat, a denim bench, a night lamp, a cork board, a window seat, a velvet sewing box or a wool basket. Each room brings its own fabric (linen, aida, felt, denim, quilt, satin), hoop and thread colours. Everyone sees the same room on the same day. The logo is brand blue, or reversed cream where blue does not reach 3:1 contrast on the backdrop (checked by a test for every room).
 
 ## Community features
 
@@ -61,7 +66,7 @@ npm run dev:ui      # client only, against the local mock: http://127.0.0.1:5173
 npm run login       # devvit login
 npm run dev         # devvit playtest on your test subreddit
 npm run test:types  # TypeScript project build
-npm run test:unit   # every drawing passes the maker rules and scrambles fairly
+npm run test:unit   # drawings, rooms, and the whole server end to end against an in-memory Devvit
 npm run lint
 npm run deploy      # types, lint, devvit upload
 ```

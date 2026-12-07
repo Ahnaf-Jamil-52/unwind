@@ -40,6 +40,11 @@ Use at least three accounts: a moderator (A), a normal player (B), and a logged-
 - [ ] Pinned post shows the inline splash (tangle, Knot No., date, Play)
 - [ ] Play opens the game; opening scene; start card shows today's knot, creator, "playing now"
 - [ ] First visit: Purl tutorial (house knot) runs and does not come back on the next visit
+- [ ] Clock: shows the full time until the first pin touch; pauses while Guess or Settings is open and while the app is in the background
+- [ ] Closed parts of the picture fill with colour when all their pins are sewn ("2 of 5 parts filled")
+- [ ] Share sheet: Challenge a friend and Share result open Reddit's share sheet (phone: native share, desktop: copied link); Post as a comment adds a comment under your name
+- [ ] Your sky: no flicker on phone or desktop
+- [ ] Logo readable in every room (cream on walnut, cork, cutting mat, denim, night, velvet)
 - [ ] Ranked round: warmth on first grab (anywhere on the board), pin lifts above the finger on phones, pins lock when dropped close, gold hint after 3 misses, cascades, top counter shows pins sewn (e.g. 3/10), solve when all pins are home
 - [ ] Rooms: tomorrow's knot is in a different room; text and buttons stay readable in dark rooms (cutting mat, denim, night, velvet)
 - [ ] Guess: wrong costs a heart, a near miss is free once, correct shows "Called it at X%" with points; 3 wrong locks guessing but solving still works

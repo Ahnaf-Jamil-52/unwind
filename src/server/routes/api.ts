@@ -82,6 +82,7 @@ import {
 import {
   crowdGuess,
   crowdHeat,
+  finishedOnClock,
   getAttempt,
   guessPoints,
   isSolved,
@@ -430,10 +431,13 @@ api.post('/attempt/solve', async (c) => {
       att.token === s.token &&
       !att.solved
     ) {
-      // The song length is enforced on the server clock too (with a little slack for latency).
-      const inTime =
-        Boolean(req.finishedInTime) &&
-        Date.now() - s.startedAt <= (knot.songSeconds + 5) * 1000;
+      const inTime = finishedOnClock({
+        claimed: Boolean(req.finishedInTime),
+        activeMs: req.activeMs,
+        wallMs: Date.now() - s.startedAt,
+        moves,
+        songSeconds: knot.songSeconds,
+      });
       const beat =
         typeof req.releaseBeatOffsetMs === 'number'
           ? req.releaseBeatOffsetMs

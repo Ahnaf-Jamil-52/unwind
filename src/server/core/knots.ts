@@ -6,7 +6,7 @@ import { countCrossings, type Pt } from '../../shared/geometry';
 import { BRAND_KNOT_PALETTE, type SeedKnot } from '../../shared/knots';
 import { ALL_KNOTS } from '../../shared/library';
 import type { BuiltKnot } from '../../shared/maker';
-import { scrambleKnot, simplify } from '../../shared/scramble';
+import { scrambleKnot, simplify, songSecondsFor } from '../../shared/scramble';
 import { addDays, dayIndex, parseJson, randomId, todayUtc } from './util';
 
 /** The daily queue: the seed knots, then the drawing library (one picture per day, in order). */
@@ -27,8 +27,9 @@ export type StoredKnot = SeedKnot & {
 /**
  * v2 (2026-12-06): easier weekday crossing bands, no pin starting within 0.18 of home.
  * v3 (2026-12-07): no free pin starts on top of another pin.
+ * v4 (2026-12-07): local tangle (each pin starts 0.17 to 0.33 from home), clock scales with pin count.
  */
-const RULES = 3;
+const RULES = 4;
 
 export const K = {
   knot: (id: string) => `knot:${id}`,
@@ -91,6 +92,7 @@ const finish = (
     scrambled,
     startCrossings: countCrossings(scrambled, base.edges),
     par: parFor(base),
+    songSeconds: songSecondsFor(base),
     source,
     baseId: base.id,
     rules: RULES,
@@ -271,6 +273,7 @@ export const toPublic = (k: StoredKnot): PublicKnot => ({
   bpm: k.bpm,
   songSeconds: k.songSeconds,
   palette: k.palette,
+  regions: k.regions,
 });
 
 export const nextMidnight = (date: string = todayUtc()) =>

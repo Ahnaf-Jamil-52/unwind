@@ -74,13 +74,14 @@ export const ROOMS: Room[] = [
   }),
   room({
     id: 'oak',
-    name: 'Oak table',
+    name: 'Walnut table',
+    // Deep enough that the reversed cream logo and text pass 4:1 (lighter oak failed both logos).
     backdrop:
-      'repeating-linear-gradient(90deg, rgba(80,45,15,0.10) 0 2px, transparent 2px 140px), repeating-linear-gradient(90deg, rgba(255,230,190,0.07) 0 9px, rgba(80,45,15,0.05) 9px 13px, transparent 13px 31px), linear-gradient(180deg, #CFA272 0%, #B07C4C 100%)',
-    bgTop: '#CFA272',
-    bgBottom: '#B07C4C',
+      'repeating-linear-gradient(90deg, rgba(50,25,8,0.14) 0 2px, transparent 2px 140px), repeating-linear-gradient(90deg, rgba(255,225,180,0.06) 0 9px, rgba(50,25,8,0.07) 9px 13px, transparent 13px 31px), linear-gradient(180deg, #A06E40 0%, #82573A 100%)',
+    bgTop: '#A06E40',
+    bgBottom: '#82573A',
     dark: false,
-    ...LIGHT_TEXT,
+    ...DARK_TEXT,
     pad: 'linen',
     hoop: 'wood',
     hoopColor: ['#E6C08A', '#A8743F'],
@@ -238,11 +239,11 @@ export const ROOMS: Room[] = [
     id: 'cork',
     name: 'Cork board',
     backdrop:
-      'radial-gradient(rgba(110,60,20,0.28) 1px, transparent 1.6px) 0 0 / 7px 7px, radial-gradient(rgba(255,236,200,0.28) 1px, transparent 1.6px) 3px 4px / 9px 9px, linear-gradient(180deg, #CC9E66 0%, #B4834E 100%)',
-    bgTop: '#CC9E66',
-    bgBottom: '#B4834E',
+      'radial-gradient(rgba(80,40,12,0.30) 1px, transparent 1.6px) 0 0 / 7px 7px, radial-gradient(rgba(255,230,190,0.22) 1px, transparent 1.6px) 3px 4px / 9px 9px, linear-gradient(180deg, #A97A47 0%, #8E6237 100%)',
+    bgTop: '#A97A47',
+    bgBottom: '#8E6237',
     dark: false,
-    ...LIGHT_TEXT,
+    ...DARK_TEXT,
     pad: 'felt',
     hoop: 'pinked',
     hoopColor: ['#F6CFCB', '#D9A39E'],
@@ -382,18 +383,48 @@ export const withAlpha = (hex: string, a: number): string => {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 };
 
+/** WCAG relative luminance of #rrggbb. */
+const luminance = (hex: string): number => {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
+};
+export const contrast = (a: string, b: string): number => {
+  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m) as [number, number];
+  return (x + 0.05) / (y + 0.05);
+};
+
+/** The reversed logo colour, for backdrops where brand blue does not stand out. */
+export const LOGO_REVERSED = BRAND.cream;
+
+/**
+ * Two-tone logo (decided 2026-12-07): brand blue where it reaches 3:1 against both ends of the room's
+ * backdrop (the WCAG level for graphics and large text), otherwise the reversed cream logo.
+ */
+export const logoFor = (r: Pick<Room, 'bgTop' | 'bgBottom'>): string => {
+  const worst = (c: string) => Math.min(contrast(c, r.bgTop), contrast(c, r.bgBottom));
+  return worst(BRAND.ocean) >= 3 ? BRAND.ocean : LOGO_REVERSED;
+};
+
 /** Backdrop CSS variables for the room (the UI accent stays brand blue). */
 export const applyRoom = (r: Room): void => {
   const root = document.documentElement;
+  const logo = logoFor(r);
+  // Chips and accents follow the logo: a reversed logo means a deep backdrop.
+  const deep = r.dark || logo === LOGO_REVERSED;
   const vars: Record<string, string> = {
     '--room-bg': r.backdrop,
     '--bg-top': r.bgTop,
     '--bg-bottom': r.bgBottom,
     '--on-bg': r.onBg,
     '--on-bg-muted': r.onBgMuted,
-    '--on-bg-chip': r.dark ? 'rgba(255, 244, 228, 0.16)' : 'rgba(255, 255, 255, 0.62)',
-    '--on-bg-accent': r.dark ? '#BFD9F2' : BRAND.ocean,
+    '--on-bg-chip': deep ? 'rgba(255, 244, 228, 0.16)' : 'rgba(255, 255, 255, 0.62)',
+    '--on-bg-accent': deep ? '#BFD9F2' : logo,
     '--room-accent': r.accent,
+    '--logo': logo,
   };
   Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
 };

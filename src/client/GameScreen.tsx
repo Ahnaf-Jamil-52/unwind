@@ -114,11 +114,21 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
   /** One gentle nudge per round when the picture is 30% uncovered (outside the tutorial, which has its own). */
   const [nudge, setNudge] = useState(false);
   const nudged = useRef(false);
+  /** A short line when a part of the picture fills in (the first one, then every other). */
+  const [shapeNote, setShapeNote] = useState<string | null>(null);
   // Tutorial tour: Purl walks through the screen before the first move.
   const [tourStep, setTourStep] = useState(0);
   const [grabbed, setGrabbed] = useState(false);
   const tokenRef = useRef('');
   const songOverRef = useRef(false);
+  /**
+   * The round clock (revised 2026-12-07): it starts at the first pin touch, not at Start, and pauses
+   * while the guess box or settings are open or the app is hidden. The song timer follows it.
+   */
+  const clock = useRef<{ started: number | null; pausedSince: number | null; pausedTotal: number }>({ started: null, pausedSince: null, pausedTotal: 0 });
+  const songPending = useRef(false);
+  const [clockOn, setClockOn] = useState(false);
+  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
   const phaseRef = useRef<Phase>('intro');
   const modeRef = useRef<Mode>('ranked');
   const sentVersion = useRef(-1);
@@ -173,15 +183,63 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
     return () => clearInterval(id);
   }, [phase, syncLayout]);
 
-  // HUD clock.
+  /** Ms on the clock: since the first touch, minus paused time. */
+  const clockMs = useCallback((): number => {
+    const c = clock.current;
+    if (c.started === null) return 0;
+    const now = performance.now();
+    return now - c.started - c.pausedTotal - (c.pausedSince !== null ? now - c.pausedSince : 0);
+  }, []);
+
+  const endSong = useCallback(() => {
+    if (songOverRef.current) return;
+    songOverRef.current = true;
+    setSongOver(true);
+    audio.stopSong();
+    audio.timeout();
+    say('Time is up. Keep going, the picture still waits.');
+  }, [say]);
+
+  /** First touch of a ranked round: the clock and the song begin. */
+  const beginClock = useCallback(() => {
+    if (!songPending.current) return;
+    songPending.current = false;
+    clock.current = { started: performance.now(), pausedSince: null, pausedTotal: 0 };
+    setClockOn(true);
+    audio.startSong(knot.seed, knot.bpm, knot.songSeconds, endSong);
+  }, [knot.seed, knot.bpm, knot.songSeconds, endSong]);
+
+  // The app going to the background pauses the clock too.
+  useEffect(() => {
+    const onVis = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+  const paused = phase === 'play' && clockOn && !songOver && (guessOpen || settingsOpen || hidden);
+  useEffect(() => {
+    const c = clock.current;
+    if (c.started === null) return;
+    const now = performance.now();
+    if (paused && c.pausedSince === null) {
+      c.pausedSince = now;
+      audio.pauseSong();
+    } else if (!paused && c.pausedSince !== null) {
+      c.pausedTotal += now - c.pausedSince;
+      c.pausedSince = null;
+      audio.resumeSong();
+    }
+  }, [paused]);
+
+  // HUD clock. Runs on the round clock, so it also ends a round when the song cannot play.
   useEffect(() => {
     if (phase !== 'play') return;
     const id = setInterval(() => {
-      const left = modeRef.current === 'ranked' && audio.ready ? Math.max(0, audio.songDuration() - audio.songElapsed()) : knot.songSeconds;
+      const left = Math.max(0, knot.songSeconds - clockMs() / 1000);
+      if (modeRef.current === 'ranked' && clock.current.started !== null && left <= 0) endSong();
       setHud((h) => ({ ...h, timeLeft: left }));
     }, 250);
     return () => clearInterval(id);
-  }, [phase, knot.songSeconds]);
+  }, [phase, knot.songSeconds, clockMs, endSong]);
 
   const finish = useCallback(async () => {
     if (phaseRef.current !== 'play') return;
@@ -197,6 +255,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
         moves: game.moves,
         finishedInTime: modeRef.current === 'ranked' && !songOverRef.current,
         releaseBeatOffsetMs: modeRef.current === 'ranked' && !songOverRef.current ? beat : null,
+        activeMs: Math.round(clockMs()),
       });
       game.startReveal(res.reveal);
       audio.finale();
@@ -244,6 +303,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
     return game.on((e: GameEvent) => {
       switch (e.type) {
         case 'grab':
+          beginClock();
           setGrabbed(true);
           vibrate(6);
           pluckEdges(e.id, 0.28);
@@ -307,13 +367,27 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
           audio.tap(0.12);
           say('That one is sewn in place.');
           break;
+        case 'shape': {
+          // A closed part of the picture is complete and fills with satin.
+          [0, 2, 4].forEach((d, i) => setTimeout(() => audio.pluck(5 + d, { volume: 0.32 }), i * 90));
+          vibrate(12);
+          const line =
+            e.filled === 1
+              ? 'A part of the picture filled in. What could it be?'
+              : e.filled === e.total
+                ? 'Every part is filled. Last pins!'
+                : `${e.filled} of ${e.total} parts filled.`;
+          setShapeNote(line);
+          setTimeout(() => setShapeNote((n) => (n === line ? null : n)), 4200);
+          break;
+        }
         case 'solved':
           setHud((h) => ({ ...h, crossings: 0, progress: 1 }));
           void finish();
           break;
       }
     });
-  }, [game, finish, syncLayout, say, api]);
+  }, [game, finish, syncLayout, say, api, beginClock]);
 
   const start = async (m: Mode) => {
     if (busy) return;
@@ -330,6 +404,10 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
       setNudge(false);
       songOverRef.current = false;
       setSongOver(false);
+      audio.stopSong();
+      clock.current = { started: null, pausedSince: null, pausedTotal: 0 };
+      setClockOn(false);
+      songPending.current = m === 'ranked';
       sentVersion.current = -1;
       setHearts(res.hearts);
       setCalledAt(null);
@@ -346,14 +424,6 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
       audio.setProgress(fresh.progress);
       audio.startMusic(knot.mood, knot.bpm);
       audio.setMusicSparse(true);
-      if (m === 'ranked') {
-        audio.startSong(knot.seed, knot.bpm, knot.songSeconds, () => {
-          songOverRef.current = true;
-          setSongOver(true);
-          audio.timeout();
-          say('The song ended. Keep going, the picture still waits.');
-        });
-      }
       phaseRef.current = 'play';
       if (phase === 'intro') {
         setLeaving(true);
@@ -440,17 +510,26 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
     };
     const text = `${solve.score.calledAtP !== null ? `I called it at ${Math.round(solve.score.calledAtP * 100)}%` : 'I unwound it'} for ${solve.score.total} points. Can you beat me?`;
     if (api.isMock) {
-      const url = `${location.origin}${location.pathname}?knot=${knot.number}&challenge=${encodeURIComponent(btoa(JSON.stringify(data)))}`;
-      try {
-        await navigator.clipboard.writeText(url);
-        say('Preview: challenge link copied', 'good');
-      } catch {
-        say('Copy is not available here', 'bad');
-      }
+      // The preview has no Reddit post to link to. Test the challenge card with ?challenge= instead.
+      say('Preview: on Reddit this opens the share sheet with a challenge link to this post', 'info');
       return;
     }
     try {
       await showShareSheet({ title: `Unwind No. ${knot.number}`, text, data: JSON.stringify(data) });
+    } catch {
+      say('Could not open sharing', 'bad');
+    }
+  };
+
+  /** Reddit's share sheet: the spoiler-free result and a link to this post. */
+  const shareResult = async (line: string) => {
+    audio.tap();
+    if (api.isMock) {
+      say('Preview: on Reddit this opens the share sheet with your result', 'info');
+      return;
+    }
+    try {
+      await showShareSheet({ title: `Unwind No. ${knot.number}`, text: line });
     } catch {
       say('Could not open sharing', 'bad');
     }
@@ -478,11 +557,12 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
   const drawState = useCallback((): DrawState => {
     const ranked = modeRef.current === 'ranked';
     const playing = phaseRef.current === 'play';
-    if (!ranked || !playing || !audio.ready || songOverRef.current) return { timerFrac: null, timerUrgent: false, beatPhase: 0 };
-    const dur = audio.songDuration() || knot.songSeconds;
-    const left = Math.max(0, dur - audio.songElapsed());
-    return { timerFrac: left / dur, timerUrgent: left < 10, beatPhase: audio.beatPhase() };
-  }, [knot.songSeconds]);
+    if (!ranked || !playing || songOverRef.current) return { timerFrac: null, timerUrgent: false, beatPhase: 0 };
+    // Before the first touch the ring is full and still.
+    const dur = knot.songSeconds;
+    const left = Math.max(0, dur - clockMs() / 1000);
+    return { timerFrac: left / dur, timerUrgent: left < 10, beatPhase: audio.ready && clock.current.started !== null ? audio.beatPhase() : 0 };
+  }, [knot.songSeconds, clockMs]);
 
   const patchAnchor = useCallback((): Anchor | null => {
     const c = document.querySelector<HTMLCanvasElement>('.board canvas');
@@ -558,7 +638,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
                 <strong>Your knot</strong>
               </div>
             ) : phase === 'intro' ? (
-              <Lockup size={26} color="var(--accent)" />
+              <Lockup size={26} color="var(--logo, var(--accent))" />
             ) : (
               <div className="knot-no">
                 <small>{init.source === 'community' ? 'Community' : mode === 'calm' ? 'Calm' : init.isToday ? 'Daily' : shortDate(knot.date)}</small>
@@ -759,17 +839,22 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
           )}
           {phase === 'play' && !leaving && (
             <div className="play-controls">
-              {coachText && (!tutorial || tourStep >= TOUR.length) && <CoachLine text={coachText} mood={calledAt !== null ? 'wink' : coach === 0 ? 'idle' : coach === 1 ? 'wow' : 'think'} />}
-              {!coachText && !guided && nudge && canGuess && <CoachLine text="Know what it is? Guess early for more points." mood="think" />}
+              {/* A fixed slot: lines come and go without moving the board under the player's finger. */}
+              <div className="coach-slot">
+                {coachText && (!tutorial || tourStep >= TOUR.length) && <CoachLine text={coachText} size={52} mood={calledAt !== null ? 'wink' : coach === 0 ? 'idle' : coach === 1 ? 'wow' : 'think'} />}
+                {!coachText && !guided && ranked && !clockOn && <CoachLine text="Take a look. The clock starts when you touch a pin." size={52} mood="idle" />}
+                {!coachText && shapeNote && <CoachLine text={shapeNote} size={52} mood="wow" />}
+                {!coachText && !shapeNote && !guided && nudge && canGuess && <CoachLine text="Know what it is? Guess early for more points." size={52} mood="think" />}
+              </div>
               <div className="progress-line" aria-hidden="true">
                 <span>{Math.round(hud.progress * 100)}% unwound</span>
                 <span className="progress-track">
                   <span className="progress-fill" style={{ width: `${hud.progress * 100}%` }} />
                 </span>
                 {ranked && !songOver && (
-                  <span className="time with-icon">
+                  <span className={`time with-icon ${paused ? 'is-paused' : ''}`}>
                     <ClockIcon size={14} />
-                    {Math.ceil(hud.timeLeft)}s
+                    {clockOn ? `${Math.ceil(hud.timeLeft)}s` : `${knot.songSeconds}s`}
                   </span>
                 )}
               </div>
@@ -803,7 +888,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
         />
       )}
       {shareOpen && solve?.score && (
-        <ShareSheet init={init} score={solve.score} isMock={api.isMock} onPost={postShare} onChallenge={() => void challengeFriend()} onClose={() => setShareOpen(false)} say={say} />
+        <ShareSheet init={init} score={solve.score} isMock={api.isMock} onPost={postShare} onChallenge={() => void challengeFriend()} onShareResult={(line) => void shareResult(line)} onClose={() => setShareOpen(false)} />
       )}
       {boardOpen && <LeaderboardSheet api={api} init={init} onClose={() => setBoardOpen(false)} />}
       {calendarOpen && (

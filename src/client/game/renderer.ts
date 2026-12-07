@@ -95,6 +95,8 @@ export class BoardRenderer {
   }
   private hatch: Hatch[] = [];
   private hatchKey = '';
+  /** Satin lines of each closed part filled during play, keyed by knot id and region index. */
+  private shapeHatch = new Map<string, Hatch[]>();
   private edgeCrossed: boolean[] = [];
   private edgeChanged: number[] = [];
   private lastPhase = '';
@@ -481,6 +483,43 @@ export class BoardRenderer {
     // Satin fill (reveal).
     const SATIN_START = 1.55;
     const SATIN_DUR = 1.25;
+
+    // Parts of the picture whose pins are all sewn fill with satin during play: the drawing paints
+    // itself as you go. They stay until the reveal's own satin has covered them.
+    if (game.regions.length && (game.phase === 'play' || (game.reveal && revealT < SATIN_START + SATIN_DUR))) {
+      g.lineCap = 'round';
+      g.lineWidth = Math.max(1.6 * this.dpr, S * 0.0072);
+      game.regions.forEach((reg, k) => {
+        const at = game.shapeAt[k];
+        if (at === null || at === undefined) return;
+        const key = `${game.knot.id}:${k}`;
+        let lines = this.shapeHatch.get(key);
+        if (!lines) {
+          lines = satinLines(reg.nodes.map((i) => game.nodes[i]!), reg.angle, 0.0095, reg.color);
+          this.shapeHatch.set(key, lines);
+        }
+        const k01 = calm ? 1 : Math.min(1, (now - at) / 650);
+        const shown = Math.ceil((1 - Math.pow(1 - k01, 2)) * lines.length);
+        g.globalAlpha = ghost;
+        for (let i = 0; i < shown; i++) {
+          const h = lines[i]!;
+          const a = this.px({ x: h.x1, y: h.y1 });
+          const b = this.px({ x: h.x2, y: h.y2 });
+          const floss = satinOf(this.room, h.color);
+          g.strokeStyle = 'rgba(0,0,0,0.12)';
+          g.beginPath();
+          g.moveTo(a.x + this.dpr * 0.6, a.y + this.dpr * 0.9);
+          g.lineTo(b.x + this.dpr * 0.6, b.y + this.dpr * 0.9);
+          g.stroke();
+          g.strokeStyle = h.alt ? floss[1] : floss[0];
+          g.beginPath();
+          g.moveTo(a.x, a.y);
+          g.lineTo(b.x, b.y);
+          g.stroke();
+        }
+      });
+      g.globalAlpha = 1;
+    }
     if (game.reveal && revealT > SATIN_START) {
       this.ensureHatch(game);
       const total = this.hatch.length;

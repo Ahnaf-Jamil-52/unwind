@@ -14,9 +14,24 @@ export const mulberry32 = (seed: number) => {
   };
 };
 
+/** How far a free pin starts from its home (board units; the drawing spans about 0.8). */
+export const START_NEAR = 0.17;
+export const START_FAR = 0.33;
+/** Free pins start inside this radius of the board centre. */
+const START_DISC = 0.42;
+
 /**
- * Pins on a circle, starting from their angular order around the drawing (almost untangled),
- * then random swaps until the crossing count lands in the target band (plan.md section 4.9).
+ * Seconds on the clock for a knot: 45 plus 5 per pin to place, so 7 pins get 80s and 18 get 135s.
+ * The clock starts at the first touch and pauses while menus are open (revised 2026-12-07).
+ */
+export const songSecondsFor = (knot: Pick<SeedKnot, 'home' | 'anchors'>): number =>
+  Math.max(70, Math.min(140, 45 + 5 * (knot.home.length - knot.anchors.length)));
+
+/**
+ * A local tangle (revised 2026-12-07). Every free pin starts a moderate distance from its own home
+ * (START_NEAR..START_FAR) in a random direction, then pins are nudged until the crossing count lands in
+ * the band. The tangle keeps the drawing's rough mass (a tall rocket makes a tall tangle) but never its
+ * outline, and no pin has to cross the whole hoop. Before this, every knot started as the same ring.
  */
 export const scrambleKnot = (
   knot: SeedKnot,
@@ -26,78 +41,46 @@ export const scrambleKnot = (
   const r = mulberry32(seed);
   const anchors = new Set(knot.anchors);
   const free = knot.home.map((_, i) => i).filter((i) => !anchors.has(i));
-  const n = free.length;
-  const order = free
-    .map((i) => ({
-      i,
-      a: Math.atan2(knot.home[i]!.y - 0.5, knot.home[i]!.x - 0.5),
-    }))
-    .sort((a, b) => a.a - b.a)
-    .map((o) => o.i);
-  const place = (ord: number[]): Pt[] => {
-    const out: Pt[] = knot.home.map((p) => ({ ...p }));
-    ord.forEach((id, k) => {
-      const ang = (k / n) * Math.PI * 2 - Math.PI / 2;
-      const wobble = ((id * 9301 + seed) % 100) / 100 - 0.5;
-      out[id] = {
-        x: 0.5 + Math.cos(ang) * (0.33 + wobble * 0.03),
-        y: 0.5 + Math.sin(ang) * (0.33 + wobble * 0.03),
-      };
-    });
-    return out;
+  const inDisc = (p: Pt) => Math.hypot(p.x - 0.5, p.y - 0.5) <= START_DISC;
+  /** A spot START_NEAR..START_FAR from the pin's home, inside the disc. */
+  const sample = (id: number): Pt => {
+    const h = knot.home[id]!;
+    for (let k = 0; k < 40; k++) {
+      const a = r() * Math.PI * 2;
+      const d = START_NEAR + r() * (START_FAR - START_NEAR);
+      const p = { x: h.x + Math.cos(a) * d, y: h.y + Math.sin(a) * d };
+      if (inDisc(p)) return p;
+    }
+    // Homes near the rim: head inward instead.
+    const a = Math.atan2(0.5 - h.y, 0.5 - h.x) + (r() - 0.5) * 1.2;
+    const d = START_NEAR + r() * (START_FAR - START_NEAR) * 0.5;
+    return { x: h.x + Math.cos(a) * d, y: h.y + Math.sin(a) * d };
   };
-  // A movable pin starting near its home would sew itself in before the player touches it.
-  const nearHome = (l: Pt[]) =>
-    free.filter(
-      (id) =>
-        Math.hypot(l[id]!.x - knot.home[id]!.x, l[id]!.y - knot.home[id]!.y) <
-        0.18
-    ).length;
   // A free pin starting on top of another pin (often a sewn anchor) is hard to pick up.
-  const crowded = (l: Pt[]) => {
+  const crowdedPin = (l: Pt[], id: number) => {
     let n = 0;
-    for (const id of free)
-      for (let j = 0; j < l.length; j++)
-        if (j !== id && Math.hypot(l[id]!.x - l[j]!.x, l[id]!.y - l[j]!.y) < 0.07) n++;
+    for (let j = 0; j < l.length; j++)
+      if (j !== id && Math.hypot(l[id]!.x - l[j]!.x, l[id]!.y - l[j]!.y) < 0.075) n++;
     return n;
   };
-  // Random swaps until the count lands in the band with no pin near home or crowded. A swap is kept
-  // when it does not make things worse (dense drawings can start above the band and only get close).
-  const off = (l: Pt[], c: number) =>
-    (c < band[0] ? band[0] - c : c > band[1] ? c - band[1] : 0) +
-    nearHome(l) * 50 +
-    crowded(l) * 30;
-  let layout = place(order);
-  let cost = off(layout, countCrossings(layout, knot.edges));
-  for (let step = 0; step < 800 && cost > 0; step++) {
-    const i = Math.floor(r() * n);
-    const j = Math.floor(r() * n);
-    if (order[i] === undefined || order[j] === undefined || i === j) continue;
-    [order[i], order[j]] = [order[j]!, order[i]!];
-    const next = place(order);
-    const c = countCrossings(next, knot.edges);
-    const nc = off(next, c);
-    if (nc > cost) {
-      [order[i], order[j]] = [order[j]!, order[i]!];
-      continue;
-    }
-    layout = next;
-    cost = nc;
+  const crowded = (l: Pt[]) => free.reduce((n, id) => n + crowdedPin(l, id), 0);
+  const off = (l: Pt[]) => {
+    const c = countCrossings(l, knot.edges);
+    return (c < band[0] ? band[0] - c : c > band[1] ? c - band[1] : 0) + crowded(l) * 30;
+  };
+  const layout: Pt[] = knot.home.map((p) => ({ ...p }));
+  free.forEach((id) => (layout[id] = sample(id)));
+  let cost = off(layout);
+  // Re-place one pin at a time; keep the move when it is no worse. Dense drawings may stay a little
+  // above the band and sparse ones a little below: the cost only gets closer.
+  for (let step = 0; step < 900 && cost > 0 && free.length; step++) {
+    const id = free[Math.floor(r() * free.length)]!;
+    const before = layout[id]!;
+    layout[id] = sample(id);
+    const next = off(layout);
+    if (next > cost) layout[id] = before;
+    else cost = next;
   }
-  // Last resort if swaps could not clear every pin from its home.
-  free.forEach((id) => {
-    const h = knot.home[id]!;
-    for (
-      let k = 0;
-      k < 6 && Math.hypot(layout[id]!.x - h.x, layout[id]!.y - h.y) < 0.18;
-      k++
-    ) {
-      const p = layout[id]!;
-      const a = Math.atan2(p.y - 0.5, p.x - 0.5) + Math.PI / 3;
-      const r = Math.hypot(p.x - 0.5, p.y - 0.5) || 0.33;
-      layout[id] = { x: 0.5 + Math.cos(a) * r, y: 0.5 + Math.sin(a) * r };
-    }
-  });
   return layout;
 };
 

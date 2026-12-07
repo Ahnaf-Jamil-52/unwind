@@ -244,6 +244,7 @@ p, h1, h2 { margin: 0; }
 .progress-track { height: 4px; border-radius: 999px; background: var(--on-bg-chip); overflow: hidden; }
 .progress-fill { display: block; height: 100%; border-radius: 999px; background: var(--on-bg-accent, var(--accent)); transition: width 450ms var(--ease-out); }
 .progress-line .time { min-width: 3ch; text-align: right; }
+.progress-line .time.is-paused { opacity: 0.5; }
 .hint { color: var(--on-bg-muted); font-weight: 700; font-size: 14px; text-align: center; }
 
 /* ---------- Start card ---------- */
@@ -416,6 +417,11 @@ p, h1, h2 { margin: 0; }
 }
 .reduce-motion .mascot * { animation: none !important; }
 .coach-row { display: flex; align-items: flex-end; gap: var(--space-2); margin-bottom: var(--space-2); }
+/* In play the coach has a reserved slot so the board never shifts when a line appears or goes. */
+.coach-slot { width: 100%; height: 68px; flex: none; display: flex; flex-direction: column; justify-content: flex-end; }
+.coach-slot .coach-row { margin-bottom: 0; }
+.coach-slot .coach-bubble { font-size: 14px; }
+@media (max-height: 700px) { .coach-slot { height: 60px; } .coach-slot .coach-bubble { font-size: 13px; } }
 .coach-row .mascot { flex: none; }
 .coach-bubble {
   position: relative;
@@ -761,15 +767,21 @@ p, h1, h2 { margin: 0; }
 }
 .sky-field::-webkit-scrollbar { display: none; }
 .sky-empty { grid-column: 1 / -1; margin: var(--space-5) 0; text-align: center; color: rgba(255, 244, 228, 0.75); font-weight: 700; }
-.sky-star { margin: 0; display: grid; justify-items: center; animation: fade-in 500ms ease both; }
+.sky-star { margin: 0; display: grid; justify-items: center; }
 .sky-star svg { width: 100%; aspect-ratio: 1; overflow: visible; }
 .sky-star line { stroke: rgba(255, 244, 228, 0.32); stroke-width: 0.008; stroke-linecap: round; }
-.sky-star circle { fill: #FFF4E4; filter: drop-shadow(0 0 0.02px #FFF4E4); animation: twinkle 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+/* No filters and no transforms on the stars: a soft halo circle gives the glow and only a few stars
+   fade in opacity. Filtered, scaling SVG stars made Reddit's web view repaint and flicker. */
+.sky-star circle { fill: #FFF4E4; }
+.sky-star circle.halo { fill: #FFF4E4; opacity: 0.16; }
+.sky-star circle.is-twinkle { animation: twinkle 3.2s ease-in-out infinite; }
 .sky-star figcaption { font-size: 11px; font-weight: 800; color: rgba(255, 244, 228, 0.7); }
 @keyframes twinkle {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.7); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
 }
+.sky-field { contain: paint; isolation: isolate; }
+.reduce-motion .sky-star circle.is-twinkle { animation: none; }
 
 /* ---------- Live presence, reminder switch, challenge ---------- */
 .live { display: inline-flex; align-items: center; gap: 6px; }
@@ -933,7 +945,7 @@ p, h1, h2 { margin: 0; }
 .share-score span { font-family: var(--font-body); font-size: 14px; font-weight: 700; color: var(--text-muted); letter-spacing: 0; }
 .share-thread { width: 100%; height: auto; margin: var(--space-1) 0; }
 .share-actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); }
-.share-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.share-preview-note { margin-top: var(--space-3); text-align: center; }
 
 /* ---------- Leaderboard sheet ---------- */
 .sheet.is-tall { display: flex; flex-direction: column; max-height: min(86vh, 760px); }
@@ -1150,7 +1162,7 @@ p, h1, h2 { margin: 0; }
 .result .meta.is-center { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .silhouette { flex: none; border-radius: 50%; }
 .silhouette-disc { fill: var(--chip); }
-.silhouette polygon { fill: var(--accent-card); opacity: 0.75; filter: blur(0.045px); }
+.silhouette polygon { fill: var(--accent-card); opacity: 0.75; stroke: var(--accent-card); stroke-opacity: 0.35; stroke-width: 0.05; stroke-linejoin: round; }
 .breakdown { margin: 0; display: grid; gap: var(--space-2); animation: fade-in 240ms ease both; }
 .breakdown div { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .breakdown dd { margin: 0; color: var(--text); }

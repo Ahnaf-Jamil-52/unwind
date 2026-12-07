@@ -4,7 +4,7 @@
 // neighbour is sewn glides home if it is an end pin (one thread). The knot is solved when every pin is home, so the
 // finished picture always matches the drawing.
 
-import type { EdgeKind, Imprint, KnotReveal, MoveRecord, PublicKnot } from '../../shared/api';
+import type { EdgeKind, Imprint, KnotRegion, KnotReveal, MoveRecord, PublicKnot } from '../../shared/api';
 import { analyzeCrossings, crossPoint, LOCK, type CrossingInfo, type Edge, type Pt } from '../../shared/geometry';
 
 export type Phase = 'intro' | 'play' | 'reveal' | 'done';
@@ -23,6 +23,8 @@ export type GameEvent =
   | { type: 'hot'; id: number }
   /** Rescue: after a few misses the pin's target briefly shows. */
   | { type: 'hint'; id: number }
+  /** Every pin around a closed part of the drawing is sewn: it fills with satin. */
+  | { type: 'shape'; index: number; filled: number; total: number }
   | { type: 'solved' };
 
 export type Fx =
@@ -52,6 +54,10 @@ export class KnotGame {
   readonly edges: Edge[];
   readonly edgeKinds: EdgeKind[];
   readonly anchors: Set<number>;
+  /** Closed parts of the drawing; each fills once every pin around it is sewn. */
+  readonly regions: KnotRegion[];
+  /** When each region filled (ms), or null while it is still open. */
+  shapeAt: (number | null)[];
   imprint: Imprint | null = null;
   imprintAt = 0;
   nodes: Pt[];
@@ -101,6 +107,8 @@ export class KnotGame {
     this.edges = knot.edges;
     this.edgeKinds = knot.edgeKinds ?? knot.edges.map(() => 'outline');
     this.anchors = new Set(knot.anchors ?? []);
+    this.regions = (knot.regions ?? []).filter((r) => r.nodes.length >= 3 && r.nodes.every((i) => i >= 0 && i < knot.scrambled.length));
+    this.shapeAt = this.regions.map(() => null);
     this.nodes = knot.scrambled.map((p) => ({ ...p }));
     this.homes = this.nodes.map(() => null);
     this.settled = this.nodes.map((_, i) => this.anchors.has(i));
@@ -173,6 +181,17 @@ export class KnotGame {
       this.emit({ type: 'cleared', at: cleared, count: this.crossing.count });
     }
     if (created) this.emit({ type: 'created', at: created, count: this.crossing.count });
+  }
+
+  /** Fill every closed part whose pins are all sewn (once each). */
+  private checkShapes(): void {
+    const now = performance.now();
+    const total = this.regions.length;
+    this.regions.forEach((r, k) => {
+      if (this.shapeAt[k] !== null || !r.nodes.every((i) => this.locked[i])) return;
+      this.shapeAt[k] = now;
+      this.emit({ type: 'shape', index: k, filled: this.shapeAt.filter((t) => t !== null).length, total });
+    });
   }
 
   private checkSolved(): void {
@@ -389,6 +408,7 @@ export class KnotGame {
     }
     if (moved) {
       this.recompute();
+      this.checkShapes();
       this.checkSolved();
     }
   }

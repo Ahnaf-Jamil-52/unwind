@@ -206,6 +206,29 @@ const golfOf = (moves: number, par: number): GolfLabel => {
   return 'double bogey';
 };
 
+/**
+ * Was the round finished on the clock? The clock starts at the first touch and pauses while menus are
+ * open, so the client reports its time on the clock (activeMs). The server trusts it only when it
+ * fits: no longer than the wall clock since Start, and at least 2.5 s and a quarter second per move.
+ * Otherwise the wall clock decides. A small slack covers network latency.
+ */
+export const finishedOnClock = (o: {
+  claimed: boolean;
+  activeMs: unknown;
+  wallMs: number;
+  moves: number;
+  songSeconds: number;
+}): boolean => {
+  if (!o.claimed) return false;
+  const limitMs = (o.songSeconds + 3) * 1000;
+  const active = typeof o.activeMs === 'number' ? o.activeMs : NaN;
+  const plausible =
+    Number.isFinite(active) &&
+    active <= o.wallMs + 1500 &&
+    active >= Math.max(2500, o.moves * 250);
+  return plausible ? active <= limitMs : o.wallMs <= limitMs;
+};
+
 export const scoreRound = (
   knot: StoredKnot,
   s: Session,

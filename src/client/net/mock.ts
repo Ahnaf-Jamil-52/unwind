@@ -19,7 +19,7 @@ import type {
   StartResponse,
 } from '../../shared/api';
 import { countCrossings, LOCK, type Pt } from '../../shared/geometry';
-import { mulberry32, scrambleKnot, simplify } from '../../shared/scramble';
+import { mulberry32, scrambleKnot, simplify, songSecondsFor } from '../../shared/scramble';
 import { acceptPolish, suggestWords, tidyDrawing } from '../../shared/maker';
 import { SEED_KNOTS, type SeedKnot } from '../content/knots';
 
@@ -177,7 +177,9 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
   const params = mockParams();
   const today = todayUtc();
   const offset = date ? Math.min(ARCHIVE_DAYS - 1, Math.max(0, Math.round((Date.parse(today) - Date.parse(date)) / DAY_MS))) : 0;
-  const knot = override ? { ...override, date: today } : knotForOffset(offset);
+  const picked = override ? { ...override, date: today } : knotForOffset(offset);
+  // Same clock rule as the server: 45s plus 5s per pin to place.
+  const knot = { ...picked, songSeconds: songSecondsFor(picked) };
   const index = todaySeedIndex();
   const nextKnot = SEED_KNOTS[(index + 1) % SEED_KNOTS.length]!;
   const scrambled = scrambleKnot(knot, knot.seed, override?.id === 'k_tutorial' ? [3, 6] : undefined);
@@ -301,6 +303,7 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
           bpm: knot.bpm,
           songSeconds: knot.songSeconds,
           palette: knot.palette,
+          regions: knot.regions,
         },
         attempt,
         tomorrow: {

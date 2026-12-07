@@ -44,13 +44,20 @@ export type PublicKnot = {
   songSeconds: number;
   /** The knot's own identity. Ink, cream and the logo stay constant across knots. */
   palette?: KnotPalette;
+  /**
+   * The closed parts of the drawing as pin ids (no positions). A part fills with satin once every
+   * pin around it is sewn, so the picture paints itself as you go and early guesses become fair.
+   */
+  regions?: KnotRegion[];
 };
+
+export type KnotRegion = { nodes: number[]; color: ThreadColor; angle: number };
 
 /** Revealed only after a solve. */
 export type KnotReveal = {
   answer: string;
   home: Pt[];
-  regions: { nodes: number[]; color: ThreadColor; angle: number }[];
+  regions: KnotRegion[];
   dots: { x: number; y: number; r: number; color: ThreadColor }[];
   /** How the finished patch comes alive after the reveal. */
   motion?: 'swim' | 'fly' | 'float' | 'soar';
@@ -143,6 +150,11 @@ export type SolveRequest = {
   moves: number;
   finishedInTime: boolean;
   releaseBeatOffsetMs: number | null;
+  /**
+   * Time on the clock in ms: from the first pin touch, without the time a menu was open or the app
+   * was hidden. The server accepts it only if it fits the wall clock and the moves made.
+   */
+  activeMs?: number;
 };
 
 export type GolfLabel = 'eagle' | 'birdie' | 'par' | 'bogey' | 'double bogey';

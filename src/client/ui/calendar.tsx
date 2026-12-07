@@ -72,11 +72,7 @@ const Sky = ({ data }: { data: ArchiveResponse }) => {
         {solved.map((d, n) => {
           const c = d.constellation!;
           return (
-            <figure
-              key={d.date}
-              className="sky-star"
-              style={{ animationDelay: `${n * 60}ms` }}
-            >
+            <figure key={d.date} className="sky-star">
               <svg viewBox="0 0 1 1" aria-hidden="true">
                 {c.lines.map(([a, b], i) => (
                   <line
@@ -88,12 +84,16 @@ const Sky = ({ data }: { data: ArchiveResponse }) => {
                   />
                 ))}
                 {c.stars.map((p, i) => (
+                  <circle key={`h${i}`} className="halo" cx={p.x} cy={p.y} r={i % 3 === 0 ? 0.06 : 0.045} />
+                ))}
+                {c.stars.map((p, i) => (
                   <circle
                     key={i}
+                    className={(i + n) % 4 === 0 ? 'is-twinkle' : undefined}
                     cx={p.x}
                     cy={p.y}
                     r={i % 3 === 0 ? 0.026 : 0.018}
-                    style={{ animationDelay: `${((i * 37) % 23) / 10}s` }}
+                    style={(i + n) % 4 === 0 ? { animationDelay: `${((i * 37 + n * 11) % 29) / 10}s` } : undefined}
                   />
                 ))}
               </svg>

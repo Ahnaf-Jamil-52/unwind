@@ -77,9 +77,9 @@ export const TutorialDone = ({ answer, onDone }: { answer: string; onDone: () =>
 );
 
 /** Purl says the coach line in a speech bubble; her face follows the step. */
-export const CoachLine = ({ text, mood }: { text: string; mood: MascotMood }) => (
+export const CoachLine = ({ text, mood, size = 72 }: { text: string; mood: MascotMood; size?: number }) => (
   <div className="coach-row" role="status">
-    <Mascot mood={mood} size={72} />
+    <Mascot mood={mood} size={size} />
     <p key={text} className="coach-bubble fade-swap">
       {text}
     </p>

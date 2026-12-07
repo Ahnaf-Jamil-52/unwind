@@ -46,23 +46,19 @@ type ShareSheetProps = {
   isMock: boolean;
   onPost: () => Promise<boolean>;
   onChallenge: () => void;
+  /** Reddit's share sheet with the result line and a link to this post (copies it on desktop). */
+  onShareResult: (line: string) => void;
   onClose: () => void;
-  say: (text: string, kind?: 'good' | 'bad' | 'info') => void;
 };
 
-export const ShareSheet = ({ init, score, onPost, onChallenge, onClose, say }: ShareSheetProps) => {
+/**
+ * Every action goes through Reddit itself: a comment on the post, or Reddit's share sheet (native
+ * share on phones, copy on desktop) with a real link to the post. No clipboard access is needed.
+ */
+export const ShareSheet = ({ init, score, isMock, onPost, onChallenge, onShareResult, onClose }: ShareSheetProps) => {
   const [posting, setPosting] = useState(false);
   const [posted, setPosted] = useState(false);
   const line = shareLine(init.knot.number, score);
-  const link = `https://www.reddit.com/comments/${init.postId.replace(/^t3_/, '')}`;
-  const copy = async (text: string, what: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      say(`${what} copied`, 'good');
-    } catch {
-      say('Copy is not available here', 'bad');
-    }
-  };
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
@@ -101,15 +97,11 @@ export const ShareSheet = ({ init, score, onPost, onChallenge, onClose, say }: S
           >
             {posted ? 'Posted' : 'Post as a comment'}
           </button>
-          <div className="share-row">
-            <button className="btn is-secondary" onClick={() => void copy(line, 'Result')}>
-              Copy result
-            </button>
-            <button className="btn is-secondary" onClick={() => void copy(link, 'Link')}>
-              Copy link
-            </button>
-          </div>
+          <button className="btn is-secondary is-wide" onClick={() => onShareResult(line)}>
+            Share result
+          </button>
         </div>
+        {isMock && <p className="meta share-preview-note">Preview: on Reddit these open Reddit's share sheet and post a real comment.</p>}
       </div>
     </>
   );

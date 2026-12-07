@@ -1,0 +1,284 @@
+/// <reference types="node" />
+// The whole server, end to end, as Reddit would call it: the real Hono routes against an in-memory
+// Devvit (tests/fake-devvit.ts). One day of play by a few players, then makers, moderators, judges
+// and every scheduled job. Run with `npm run test:unit`.
+
+import assert from 'node:assert/strict';
+import { before, test } from 'node:test';
+import { Hono } from 'hono';
+// @ts-expect-error resolved to tests/fake-devvit.ts by tests/ts-resolve.mjs
+import { fake, context } from '@devvit/web/server';
+import { api } from './routes/api';
+import { menu } from './routes/menu';
+import { scheduler } from './routes/scheduler';
+import { triggers } from './routes/triggers';
+import { loadKnot, type StoredKnot } from './core/knots';
+import { finishedOnClock } from './core/play';
+import { LIBRARY } from '../shared/library';
+import type { ArchiveResponse, InitResponse, LeaderboardResponse, SolveResponse, StartResponse, WallResponse } from '../shared/api';
+
+type Fake = {
+  as(u: string | undefined): void;
+  reset(): void;
+  posts: { id: string; title: string; stickied: boolean }[];
+  comments: { id: string; text: string; runAs: string }[];
+  messages: { to: string; subject: string }[];
+  pushes: { recipients: number }[];
+  subscribed: string[];
+  refuseUserComment: boolean;
+};
+const F = fake as Fake;
+const ctx = context as { postId: string | undefined };
+
+const app = new Hono();
+const internal = new Hono();
+internal.route('/menu', menu);
+internal.route('/triggers', triggers);
+internal.route('/scheduler', scheduler);
+app.route('/api', api);
+app.route('/internal', internal);
+
+const call = async <T,>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; json: T }> => {
+  const res = await app.request(path, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, json: (await res.json()) as T };
+};
+const get = <T,>(path: string) => call<T>('GET', path);
+const post = <T,>(path: string, body: unknown = {}) => call<T>('POST', path, body);
+
+let knot: StoredKnot;
+let postId: string;
+
+/** Play a ranked round for the current user: wrong guess, right guess at about half, then solve. */
+const playRound = async (opts: { guessAt: number; wrong?: string }) => {
+  const start = await post<StartResponse>('/api/attempt/start', { knotId: knot.id, mode: 'ranked' });
+  assert.equal(start.status, 200, JSON.stringify(start.json));
+  const token = start.json.startToken;
+  const free = knot.home.map((_, i) => i).filter((i) => !knot.anchors.includes(i));
+  const layout = knot.scrambled.map((p) => ({ ...p }));
+  const peek = await post<{ id: number; x: number; y: number }>('/api/attempt/peek', { startToken: token, id: free[0] });
+  assert.equal(peek.status, 200);
+  assert.ok(Math.hypot(peek.json.x - knot.home[free[0]!]!.x, peek.json.y - knot.home[free[0]!]!.y) < 1e-6, 'peek returns the home');
+  if (opts.wrong) {
+    const g = await post<{ result: string; heartsLeft: number }>('/api/guess', { startToken: token, text: opts.wrong, layout });
+    assert.equal(g.json.result, 'wrong');
+    assert.equal(g.json.heartsLeft, 2);
+  }
+  // Sew pins home a share at a time, as a player would.
+  const sewUpTo = Math.round(free.length * opts.guessAt);
+  free.slice(0, sewUpTo).forEach((i) => (layout[i] = { ...knot.home[i]! }));
+  const mb = await post<{ homes: unknown[] }>('/api/attempt/move-batch', { startToken: token, layout, movesSoFar: sewUpTo });
+  assert.equal(mb.status, 200);
+  const right = await post<{ result: string; points: number }>('/api/guess', { startToken: token, text: knot.answer.toUpperCase(), layout });
+  assert.equal(right.json.result, 'correct', `answer "${knot.answer}" accepted`);
+  free.forEach((i) => (layout[i] = { ...knot.home[i]! }));
+  // The server refuses solves under 3 s.
+  await new Promise((r) => setTimeout(r, 3100));
+  const solve = await post<SolveResponse>('/api/attempt/solve', {
+    startToken: token,
+    layout,
+    moveLog: [],
+    moves: free.length,
+    finishedInTime: true,
+    releaseBeatOffsetMs: 20,
+    activeMs: 3000,
+  });
+  assert.equal(solve.status, 200, JSON.stringify(solve.json));
+  return solve.json;
+};
+
+before(async () => {
+  F.reset();
+  F.as(undefined);
+  const r = await post<{ status: string; postId: string; created: boolean }>('/internal/scheduler/daily-post');
+  assert.equal(r.status, 200);
+  postId = r.json.postId;
+  ctx.postId = postId;
+  const init = await get<InitResponse>('/api/init');
+  knot = (await loadKnot(init.json.knot.id))!;
+});
+
+void test('the scheduler posts and pins one knot a day, and the safety net never doubles it', async () => {
+  assert.equal(F.posts.length, 1);
+  assert.ok(F.posts[0]!.stickied, 'daily post is pinned');
+  await post('/internal/scheduler/finalize-day');
+  F.as('mod_alice');
+  const menuRes = await post<{ showToast: string }>('/internal/menu/post-create');
+  assert.match(menuRes.json.showToast, /already posted/);
+  assert.equal(F.posts.length, 1, 'still one post');
+  F.as(undefined);
+});
+
+void test('logged-out visitors get the tangle but never the answer or the homes', async () => {
+  F.as(undefined);
+  const r = await get<InitResponse>('/api/init');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.user.username, null);
+  const raw = JSON.stringify(r.json);
+  assert.ok(!raw.includes(`"${knot.answer}"`), 'answer not sent');
+  assert.ok(!('home' in r.json.knot), 'homes not sent');
+  assert.ok((r.json.knot.regions ?? []).length >= 1, 'closed parts sent as pin ids (for fills)');
+  assert.ok(r.json.knot.songSeconds >= 70 && r.json.knot.songSeconds <= 140, 'clock scales with the knot');
+  assert.equal(r.json.user.library, false);
+});
+
+void test('a ranked round: hearts, early guess points, in-time bonus, one score per player', async () => {
+  F.as('bob');
+  const res = await playRound({ guessAt: 0.4, wrong: 'potato' });
+  assert.ok(res.score, 'ranked score');
+  assert.ok(res.score.guess > 200, `early guess pays (${res.score.guess})`);
+  assert.equal(res.score.untangle, 250, 'in time');
+  assert.equal(res.reveal.answer, knot.answer);
+  assert.equal(res.streak, 1);
+  // A second ranked start must not give a second score.
+  const again = await post<StartResponse>('/api/attempt/start', { knotId: knot.id, mode: 'ranked' });
+  assert.ok(again.status === 200 || again.status === 409);
+  const init = await get<InitResponse>('/api/init');
+  assert.equal(init.json.attempt?.solved, true);
+  assert.equal(init.json.attempt?.score?.total, res.score.total);
+});
+
+void test('the clock: paused time is trusted only when it fits the wall clock and the moves', () => {
+  const base = { claimed: true, moves: 12, songSeconds: 100 };
+  // Paused for a minute in the guess box: 140 s since Start, 90 s on the clock. In time.
+  assert.equal(finishedOnClock({ ...base, activeMs: 90_000, wallMs: 140_000 }), true);
+  // Over the clock even without pauses.
+  assert.equal(finishedOnClock({ ...base, activeMs: 120_000, wallMs: 125_000 }), false);
+  // A made-up tiny time is ignored: the wall clock decides (and it is too long).
+  assert.equal(finishedOnClock({ ...base, activeMs: 100, wallMs: 200_000 }), false);
+  // A claimed time longer than the wall clock is impossible: the wall clock decides.
+  assert.equal(finishedOnClock({ ...base, activeMs: 99_000, wallMs: 30_000 }), true);
+  // The song ended on the client: never in time.
+  assert.equal(finishedOnClock({ ...base, claimed: false, activeMs: 10_000, wallMs: 10_000 }), false);
+});
+
+void test('leaderboards: everyone, friends after a challenge, all time', async () => {
+  F.as('bob');
+  const everyone = await get<LeaderboardResponse>(`/api/leaderboard/${knot.id}?scope=everyone&period=today`);
+  assert.equal(everyone.status, 200);
+  assert.ok(everyone.json.entries.some((e) => e.username === 'bob' && e.isMe));
+  F.as('dave');
+  const acc = await post('/api/challenge/accept', { from: 'bob' });
+  assert.equal(acc.status, 200);
+  const friends = await get<LeaderboardResponse>(`/api/leaderboard/${knot.id}?scope=friends&period=today`);
+  assert.ok(friends.json.entries.some((e) => e.username === 'bob'), 'challenge made them friends');
+  const all = await get<LeaderboardResponse>(`/api/leaderboard/${knot.id}?scope=everyone&period=all`);
+  assert.equal(all.status, 200);
+});
+
+void test('share posts a spoiler-free comment as the player, or as the app if Reddit refuses', async () => {
+  F.as('bob');
+  const r = await post<{ ok: boolean; text: string }>('/api/share', { knotId: knot.id });
+  assert.equal(r.status, 200);
+  assert.ok(!r.json.text.toLowerCase().includes(knot.answer), 'no spoiler');
+  assert.equal(F.comments.at(-1)?.runAs, 'USER');
+  assert.equal(F.comments.at(-1)?.id, postId);
+  const twice = await post('/api/share', { knotId: knot.id });
+  assert.equal(twice.status, 200);
+  assert.equal(F.comments.length, 1, 'only once per knot');
+  F.as('carol');
+  await playRound({ guessAt: 0.8 });
+  F.refuseUserComment = true;
+  await post('/api/share', { knotId: knot.id });
+  F.refuseUserComment = false;
+  assert.equal(F.comments.at(-1)?.runAs, 'APP');
+  assert.match(F.comments.at(-1)!.text, /carol/);
+});
+
+void test('wrong-guess wall and one vote per player', async () => {
+  F.as('bob');
+  const wall = await get<WallResponse>(`/api/wall/${knot.id}`);
+  assert.equal(wall.status, 200);
+  assert.ok(wall.json.entries.some((e) => e.guess === 'potato'));
+  const v = await post<WallResponse>('/api/wall/vote', { knotId: knot.id, guess: 'potato' });
+  assert.equal(v.json.votedFor, 'potato');
+  const v2 = await post('/api/wall/vote', { knotId: knot.id, guess: 'potato' });
+  assert.ok(v2.status === 200 || v2.status === 409);
+});
+
+void test('calendar and the streak sky show the solved day as a constellation', async () => {
+  F.as('bob');
+  const a = await get<ArchiveResponse>('/api/archive');
+  assert.equal(a.status, 200);
+  const today = a.json.days.find((d) => d.knotId === knot.id);
+  assert.equal(today?.status, 'solved');
+  assert.ok(today?.constellation && today.constellation.stars.length === knot.home.length);
+  assert.equal(a.json.streak, 1);
+});
+
+void test('reminders, joining and presence', async () => {
+  F.as('bob');
+  const on = await post<{ on: boolean }>('/api/notifications', { on: true });
+  assert.equal(on.json.on, true);
+  const sub = await post('/api/subscribe', {});
+  assert.equal(sub.status, 200);
+  assert.ok(F.subscribed.includes('bob'));
+  const pres = await post<{ playing: number }>('/api/presence', { knotId: knot.id });
+  assert.equal(pres.status, 200);
+  assert.ok(pres.json.playing >= 1);
+  const push = await post('/internal/scheduler/daily-reminder');
+  assert.equal(push.status, 200);
+  assert.equal(F.pushes.at(-1)?.recipients, 1);
+});
+
+void test('makers and moderators: a drawing goes from the maker to a community post', async () => {
+  const sketch = LIBRARY[20]!;
+  const draft = {
+    home: sketch.home,
+    edges: sketch.edges.filter((_, i) => sketch.edgeKinds[i] === 'outline'),
+    answer: 'teapot test',
+    aliases: [],
+    close: [],
+    mood: sketch.mood,
+    motion: 'float',
+  };
+  F.as('erin');
+  const denied = await post('/api/maker/submit', { draft, selfSolveMoves: 10 });
+  assert.equal(denied.status, 403, 'not a maker yet');
+  F.as('mod_alice');
+  const add = await post('/api/mod/makers', { username: 'erin', add: true });
+  assert.equal(add.status, 200);
+  F.as('erin');
+  const sent = await post<{ id: string }>('/api/maker/submit', { draft, selfSolveMoves: 10 });
+  assert.equal(sent.status, 200, JSON.stringify(sent.json));
+  F.as('mod_alice');
+  const q = await get<{ pending: { id: string }[] }>('/api/mod/queue');
+  assert.equal(q.json.pending.length, 1);
+  const postsBefore = F.posts.length;
+  const ok = await post<{ ok: boolean; knotId: string }>('/api/mod/decide', { id: q.json.pending[0]!.id, action: 'approve', answer: 'teapot test' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  assert.equal(F.posts.length, postsBefore + 1, 'community post created');
+  assert.ok(F.messages.some((m) => m.to === 'erin'), 'maker told');
+  const community = await get<{ knots: { knotId: string }[] }>('/api/community?sort=new');
+  assert.ok(community.json.knots.some((k) => k.knotId === ok.json.knotId), 'listed in Community');
+  const stats = await post('/internal/scheduler/refresh-stats');
+  assert.equal(stats.status, 200);
+});
+
+void test('the knot library: mods always, judges with the pass code, nobody else', async () => {
+  F.as('frank');
+  assert.equal((await get('/api/library')).status, 403);
+  F.as('mod_alice');
+  const lib = await get<{ knots: unknown[] }>('/api/library');
+  assert.equal(lib.status, 200);
+  assert.ok(lib.json.knots.length >= 150);
+  const set = await post<{ code: string }>('/api/mod/judge', { code: 'JUDGE-TEST-1' });
+  assert.equal(set.json.code, 'JUDGE-TEST-1');
+  F.as('frank');
+  const wrong = await post<{ ok: boolean }>('/api/judge', { code: 'nope-nope' });
+  assert.equal(wrong.json.ok, false);
+  const right = await post<{ ok: boolean }>('/api/judge', { code: 'judge-test-1' });
+  assert.equal(right.json.ok, true);
+  assert.equal((await get('/api/library')).status, 200);
+  const init = await get<InitResponse>('/api/init');
+  assert.equal(init.json.user.library, true);
+});
+
+void test('the install trigger and unknown endpoints', async () => {
+  const t = await post('/internal/triggers/on-app-install');
+  assert.ok(t.status === 200, `install trigger ${t.status}`);
+  assert.equal((await get('/api/nope')).status, 404);
+});

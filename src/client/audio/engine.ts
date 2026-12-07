@@ -449,6 +449,8 @@ class AudioEngine {
     const ctx = this.ctx;
     if (!ctx) return;
     this.stopSong();
+    this.songBpm = bpm;
+    this.pausedAt = null;
     this.beatDur = 60 / bpm;
     this.songBeats = Math.floor(seconds / this.beatDur);
     this.songNotes = composeSong(seed, this.songBeats);
@@ -479,18 +481,50 @@ class AudioEngine {
         cb?.();
       }
     };
+    this.songTick = tick;
     this.songTimer = window.setInterval(tick, 30);
   }
 
   stopSong(): void {
     if (this.songTimer !== null) window.clearInterval(this.songTimer);
     this.songTimer = null;
+    this.songTick = null;
     this.songEndCb = null;
+    this.pausedAt = null;
   }
 
-  /** Seconds elapsed in the song (negative before it starts). */
+  private songTick: (() => void) | null = null;
+  private songBpm = 72;
+  private pausedAt: number | null = null;
+
+  /** Stop the clock (a menu is open or the app is hidden). The song picks up where it left off. */
+  pauseSong(): void {
+    if (!this.ctx || this.songTimer === null || this.pausedAt !== null) return;
+    window.clearInterval(this.songTimer);
+    this.songTimer = null;
+    this.pausedAt = this.ctx.currentTime;
+  }
+
+  resumeSong(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.pausedAt === null || !this.songTick) return;
+    const gap = ctx.currentTime - this.pausedAt;
+    this.pausedAt = null;
+    this.songStart += gap;
+    this.heartbeatFrom += gap;
+    this.nextHeartbeat += gap;
+    this.syncMusic(this.songStart, this.songBpm);
+    this.songTimer = window.setInterval(this.songTick, 30);
+  }
+
+  get songPaused(): boolean {
+    return this.pausedAt !== null;
+  }
+
+  /** Seconds elapsed in the song (negative before it starts), frozen while paused. */
   songElapsed(): number {
-    return this.ctx ? this.ctx.currentTime - this.songStart : 0;
+    if (!this.ctx) return 0;
+    return (this.pausedAt ?? this.ctx.currentTime) - this.songStart;
   }
 
   songDuration(): number {
@@ -499,7 +533,7 @@ class AudioEngine {
 
   /** Signed distance in ms from the nearest beat, or null if no song is running. */
   beatOffsetMs(): number | null {
-    if (!this.ctx || this.songTimer === null) return null;
+    if (!this.ctx || this.songTimer === null || this.pausedAt !== null) return null;
     const e = this.ctx.currentTime - this.songStart;
     const nearest = Math.round(e / this.beatDur) * this.beatDur;
     return (e - nearest) * 1000;

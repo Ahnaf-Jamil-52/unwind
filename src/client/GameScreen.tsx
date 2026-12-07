@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { showShareSheet } from '@devvit/web/client';
+import { navigateTo, showShareSheet } from '@devvit/web/client';
 import type { ChallengeData, InitResponse, SolveResponse } from '../shared/api';
 import { audio } from './audio/engine';
 import { KnotGame, type GameEvent } from './game/engine';
@@ -19,7 +19,7 @@ import { countCrossings, type Pt } from '../shared/geometry';
 import { levelOf } from './ui/library';
 import { SHELVES, type Shelf } from '../shared/shelves';
 import { LeaderboardSheet, ShareSheet } from './ui/social';
-import { withArticle } from './ui/format';
+import { byName, withArticle } from './ui/format';
 import { GuessSheet, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
 
 type Phase = 'intro' | 'play' | 'reveal' | 'result';
@@ -529,22 +529,37 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
     }
   };
 
-  /** Post the spoiler-free result as a comment by the player. */
+  /** Post the spoiler-free result as a comment by the player, with the result card picture. */
   const postShare = async (): Promise<boolean> => {
     audio.tap();
     try {
       if (api.isMock) {
         await new Promise((r) => setTimeout(r, 300));
-        say('Preview only: on Reddit this posts your comment', 'info');
+        say('Preview only: on Reddit this posts your comment with the picture', 'info');
       } else {
-        await api.share(knot.id);
-        say('Posted to the comments', 'good');
+        const r = await api.share({ knotId: knot.id, image: true });
+        say(r.already ? 'Already in the comments' : r.withImage ? 'Posted to the comments' : 'Posted to the comments with a link to your card', 'good');
       }
       setShared(true);
       return true;
     } catch {
       say('Could not post right now', 'bad');
       return false;
+    }
+  };
+
+  /** Open the result card from Reddit's image host, where it can be saved or sent anywhere. */
+  const saveCard = async () => {
+    audio.tap();
+    if (api.isMock) {
+      say('Preview: on Reddit this opens your card picture to save', 'info');
+      return;
+    }
+    try {
+      const { url } = await api.uploadShareCard(knot.id);
+      navigateTo(url);
+    } catch {
+      say('Could not make the picture right now', 'bad');
     }
   };
 
@@ -636,7 +651,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
             ) : (
               <div className="knot-no">
                 <small>{init.source === 'community' ? 'Community' : mode === 'calm' ? 'Calm' : init.isToday ? 'Daily' : shortDate(knot.date)}</small>
-                <strong>{init.source === 'community' ? `u/${knot.creator}` : `No. ${knot.number}`}</strong>
+                <strong>{init.source === 'community' ? byName(knot.creator) : `No. ${knot.number}`}</strong>
               </div>
             )}
           </div>
@@ -880,7 +895,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
         />
       )}
       {shareOpen && solve?.score && (
-        <ShareSheet init={init} score={solve.score} isMock={api.isMock} onPost={postShare} onChallenge={() => void challengeFriend()} onShareResult={(line) => void shareResult(line)} onClose={() => setShareOpen(false)} />
+        <ShareSheet api={api} init={init} score={solve.score} isMock={api.isMock} onPost={postShare} onChallenge={() => void challengeFriend()} onShareResult={(line) => void shareResult(line)} onSaveImage={saveCard} onClose={() => setShareOpen(false)} />
       )}
       {boardOpen && <LeaderboardSheet api={api} init={init} onClose={() => setBoardOpen(false)} />}
       {calendarOpen && (

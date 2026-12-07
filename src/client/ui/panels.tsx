@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChallengeData, InitResponse, SolveResponse } from '../../shared/api';
-import { formatDate, pct, withArticle } from './format';
+import { byName, formatDate, pct, withArticle } from './format';
 import { Mascot, type MascotMood } from './Mascot';
 import { audio } from '../audio/engine';
 import { CrowdReplay } from './CrowdReplay';
@@ -72,7 +72,7 @@ export const StartCard = ({ init, onStart, busy, leaving = false, challenge, pla
           <CalendarIcon size={15} /> {formatDate(knot.date)}
         </span>
         <span className="with-icon">
-          <UserIcon size={15} /> u/{knot.creator}
+          <UserIcon size={15} /> {byName(knot.creator)}
         </span>
         <LiveCount n={playingNow} />
       </p>
@@ -100,7 +100,7 @@ export const StartCard = ({ init, onStart, busy, leaving = false, challenge, pla
         <>
           <p className="body">
             {init.source === 'community'
-              ? `Drawn by u/${knot.creator}. Guess early for more points. Your streak stays safe.`
+              ? `Drawn by ${byName(knot.creator)}. Guess early for more points. Your streak stays safe.`
               : init.isToday
                 ? 'Untangle the threads. Guess the picture early for more points.'
                 : 'A past knot. Guess early for more points. Your streak stays safe.'}
@@ -331,7 +331,7 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
       <div className="result-pages" onPointerDown={onSwipeStart} onPointerUp={onSwipeEnd}>
         <section className={`result-page ${page === 0 ? 'is-on' : ''}`} aria-label="Score" aria-hidden={page !== 0}>
           <p className="meta">
-            Knot No. {init.knot.number} <span aria-hidden="true">/</span> {withArticle(solve.reveal.answer)} <span aria-hidden="true">/</span> by u/{init.knot.creator}
+            Knot No. {init.knot.number} <span aria-hidden="true">/</span> {withArticle(solve.reveal.answer)} <span aria-hidden="true">/</span> by {byName(init.knot.creator)}
           </p>
           <div className="card-head">
             {score ? (
@@ -415,7 +415,7 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
       <p className="meta is-center">
         <span className="with-icon tomorrow">
           <Silhouette shapes={init.tomorrow.silhouette} />
-          Tomorrow by u/{init.tomorrow.creator} in {countdown}
+          Tomorrow by {byName(init.tomorrow.creator)} in {countdown}
         </span>
         <button className="btn is-text is-inline-meta" onClick={onCalm}>
           Play again, untimed

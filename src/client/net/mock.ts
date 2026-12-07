@@ -186,6 +186,24 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
   const startCrossings = countCrossings(scrambled, knot.edges);
   const par = Math.max(6, Math.round(knot.home.length * 0.75));
   const STORE_KEY = `${STORE_KEY_BASE}-${knot.id}`;
+  const mockCard = async (): Promise<string> => {
+    const { resultCard } = await import('../../shared/resultCard');
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as { score?: ScoreBreakdown | null } | null;
+    const r = resultCard({ number: knot.number, community: source === 'community', scrambled, edges: knot.edges, score: saved?.score ?? null, subreddit: 'Unwindit' });
+    const canvas = document.createElement('canvas');
+    canvas.width = r.w;
+    canvas.height = r.h;
+    const g = canvas.getContext('2d')!;
+    const img = g.createImageData(r.w, r.h);
+    for (let i = 0, j = 0; i < r.rgb.length; i += 3, j += 4) {
+      img.data[j] = r.rgb[i]!;
+      img.data[j + 1] = r.rgb[i + 1]!;
+      img.data[j + 2] = r.rgb[i + 2]!;
+      img.data[j + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return canvas.toDataURL('image/png');
+  };
   const WALL_MINE = `unwind-mock-wall-mine-${knot.id}`;
   const WALL_VOTE = `unwind-mock-wall-vote-${knot.id}`;
   /** Preview wall: the knot's own funny wrong guesses with believable counts, plus yours. */
@@ -283,7 +301,7 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
           // Preview: the knot library is open unless ?library=0 (or a judge pass was entered).
           library: !guest && (params.get('library') !== '0' || localStorage.getItem(JUDGE_KEY) === '1'),
         },
-        community: 'UnwindKnots',
+        community: 'Unwindit',
         isToday: offset === 0 && source === 'daily',
         source,
         playingNow: 38,
@@ -399,7 +417,10 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
       const newFlair = params.has('flair') ? '7 day streak' : null;
       return delay({ score, reveal, rank: Math.max(1, Math.round((1 - percentile) * 1205)), percentile, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: 1205, streak: 5, newFlair, topWrongGuess: topWrong(), crowdHeat: heatFor() });
     },
-    share: async () => delay({ ok: true, text: 'shared' }),
+    share: async () => delay({ ok: true, text: 'shared', withImage: true }),
+    // The preview draws the same card as the server (src/shared/resultCard.ts) onto a canvas.
+    shareCard: async () => delay({ dataUrl: await mockCard() }),
+    uploadShareCard: async () => delay({ url: await mockCard() }),
     leaderboard: async (req): Promise<LeaderboardResponse> => {
       const friends = new Set<string>(JSON.parse(localStorage.getItem(FRIENDS_KEY) ?? '[]') as string[]);
       const r = mulberry32(knot.seed + (req.period === 'all' ? 99 : 0));
@@ -442,7 +463,7 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
       }));
       const me = entries.find((e) => e.isMe) ?? null;
       const scale = req.scope === 'everyone' ? 48 : req.scope === 'community' ? 6 : 1;
-      return delay({ entries: entries.slice(0, 20), me, total: req.scope === 'friends' ? entries.length : entries.length * scale, community: 'UnwindKnots' });
+      return delay({ entries: entries.slice(0, 20), me, total: req.scope === 'friends' ? entries.length : entries.length * scale, community: 'Unwindit' });
     },
     archive: async (): Promise<ArchiveResponse> => {
       const days: ArchiveDay[] = [];

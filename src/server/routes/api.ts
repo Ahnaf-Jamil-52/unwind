@@ -4,10 +4,12 @@
 import { Hono, type Context as HonoContext } from 'hono';
 import {
   context,
+  media,
   notifications,
   realtime,
   reddit,
   redis,
+  RichTextBuilder,
 } from '@devvit/web/server';
 import type {
   AcceptChallengeRequest,
@@ -44,6 +46,10 @@ import type {
   PresenceMessage,
   RefineRequest,
   RefineResponse,
+  ScoreBreakdown,
+  ShareCardResponse,
+  ShareImageResponse,
+  ShareRequest,
   ShareResponse,
   SolveRequest,
   SolveResponse,
@@ -106,6 +112,7 @@ import {
   wallFor,
 } from '../core/play';
 import { createCommunityPost } from '../core/post';
+import { resultCardDataUrl } from '../core/shareImage';
 import { ALL_KNOTS } from '../../shared/library';
 import {
   avatarOf,
@@ -165,7 +172,7 @@ const body = async <T>(c: HonoContext): Promise<Partial<T>> => {
 
 const fail = (
   c: HonoContext,
-  status: 400 | 401 | 403 | 404 | 409 | 429,
+  status: 400 | 401 | 403 | 404 | 409 | 429 | 502,
   message: string
 ) => c.json({ status: 'error', message }, status);
 
@@ -520,26 +527,79 @@ api.post('/attempt/solve', async (c) => {
 
 const pctText = (p: number) => `${Math.round(p * 100)}%`;
 
-api.post('/share', async (c) => {
+type SolvedRound =
+  | { error: [400 | 401 | 404 | 409, string] }
+  | { user: string; knot: StoredKnot; att: NonNullable<Awaited<ReturnType<typeof getAttempt>>> };
+
+/** The player's solved round on this knot, with what the share card needs (or why not). */
+const solvedRound = async (knotId: unknown): Promise<SolvedRound> => {
   const user = await me();
-  if (!user) return fail(c, 401, 'sign in to share');
-  const req = await body<{ knotId: string }>(c);
-  if (!validKnotId(req.knotId)) return fail(c, 400, 'bad knot id');
-  const knot = await loadKnot(req.knotId);
-  if (!knot) return fail(c, 404, 'knot not found');
+  if (!user) return { error: [401, 'sign in to share'] };
+  if (!validKnotId(knotId)) return { error: [400, 'bad knot id'] };
+  const knot = await loadKnot(knotId);
+  if (!knot) return { error: [404, 'knot not found'] };
   const att = await getAttempt(knot.id, user);
-  if (!att?.solved) return fail(c, 409, 'finish the knot first');
-  const head =
-    knot.source === 'community'
-      ? `Unwind community knot by u/${knot.creator}`
-      : `Unwind #${knot.number}`;
+  if (!att?.solved) return { error: [409, 'finish the knot first'] };
+  return { user, knot, att };
+};
+
+/** The share card for a round, drawn on the server from stored data only (never a client image). */
+const cardFor = (knot: StoredKnot, score: ScoreBreakdown | null) =>
+  resultCardDataUrl({
+    number: knot.number,
+    community: knot.source === 'community',
+    scrambled: knot.scrambled,
+    edges: knot.edges,
+    score,
+    subreddit: context.subredditName ?? 'Unwindit',
+  });
+
+/** Upload the player's card to Reddit once and reuse it (i.redd.it URL). */
+const uploadedCard = async (knot: StoredKnot, user: string, score: ScoreBreakdown | null): Promise<string | null> => {
+  const key = `sharecard:${knot.id}:${user}`;
+  const cached = await redis.get(key);
+  if (cached) return cached;
+  try {
+    const asset = await media.upload({ url: cardFor(knot, score), type: 'image' });
+    await redis.set(key, asset.mediaUrl, { expiration: new Date(Date.now() + 30 * 86_400_000) });
+    return asset.mediaUrl;
+  } catch (err) {
+    console.error('share card upload failed', err);
+    return null;
+  }
+};
+
+api.get('/share-card/:knotId', async (c) => {
+  const r = await solvedRound(c.req.param('knotId'));
+  if ('error' in r) return fail(c, r.error[0], r.error[1]);
+  return c.json<ShareCardResponse>({ dataUrl: cardFor(r.knot, r.att.score) });
+});
+
+api.post('/share-card/:knotId/upload', async (c) => {
+  const r = await solvedRound(c.req.param('knotId'));
+  if ('error' in r) return fail(c, r.error[0], r.error[1]);
+  const url = await uploadedCard(r.knot, r.user, r.att.score);
+  if (!url) return fail(c, 502, 'could not make the picture right now');
+  return c.json<ShareImageResponse>({ url });
+});
+
+/**
+ * One spoiler-free comment per player per knot, only when the player taps Share. It goes up as the
+ * player; if Reddit refuses that, the app posts it and names the player (no u/ mention, so nobody is
+ * pinged). With image: the result card is attached; if the subreddit does not allow pictures in
+ * comments, the text goes up with a link to the picture instead.
+ */
+api.post('/share', async (c) => {
+  const req = await body<ShareRequest>(c);
+  const r = await solvedRound(req.knotId);
+  if ('error' in r) return fail(c, r.error[0], r.error[1]);
+  const { user, knot, att } = r;
+  const head = knot.source === 'community' ? `Unwind community knot by u/${knot.creator}` : `Unwind #${knot.number}`;
   const s = att.score;
   const parts = s
     ? [
         head,
-        s.calledAtP !== null
-          ? `called it at ${pctText(s.calledAtP)}`
-          : 'unwound it',
+        s.calledAtP !== null ? `called it at ${pctText(s.calledAtP)}` : 'unwound it',
         s.golf,
         ...(s.perfectCadence ? ['perfect cadence'] : []),
         `${s.total} pts`,
@@ -547,36 +607,45 @@ api.post('/share', async (c) => {
     : [head, 'unwound it, untimed'];
   const text = parts.join(' | ');
   const sharedKey = `shared:${knot.id}:${user}`;
-  if (await redis.get(sharedKey))
-    return c.json<ShareResponse>({ ok: true, text });
-  const target =
-    context.postId ??
-    (knot.source === 'daily'
-      ? await redis.get(K.dailyPost(knot.date))
-      : undefined);
+  if (await redis.get(sharedKey)) return c.json<ShareResponse>({ ok: true, text, withImage: false, already: true });
+  const target = context.postId ?? (knot.source === 'daily' ? await redis.get(K.dailyPost(knot.date)) : undefined);
   if (!target) return fail(c, 404, 'no post to comment on');
-  try {
-    await reddit.submitComment({
-      id: target as `t3_${string}`,
-      text,
-      runAs: 'USER',
-    });
-  } catch (err) {
-    // If posting as the player is not allowed, the app posts it and names them.
-    console.error('comment as user failed, posting as the app', err);
-    await reddit.submitComment({
-      id: target as `t3_${string}`,
-      text: `u/${user}: ${text}`,
-      runAs: 'APP',
-    });
+  const id = target as `t3_${string}`;
+  // Claim the share before posting, so a double tap never posts twice.
+  if ((await redis.incrBy(`${sharedKey}:lock`, 1)) !== 1) return c.json<ShareResponse>({ ok: true, text, withImage: false, already: true });
+  await redis.expire(`${sharedKey}:lock`, 60);
+
+  const image = req.image ? await uploadedCard(knot, user, s) : null;
+  const asApp = `${user} shared: ${text}`;
+  const withPicture = (t: string) =>
+    new RichTextBuilder().paragraph((p) => p.text({ text: t })).image({ mediaUrl: image!, caption: 'Spoiler free: the tangle it started from' });
+  const tries: { label: string; run: () => Promise<unknown>; image: boolean }[] = [
+    ...(image
+      ? [
+          { label: 'image as player', image: true, run: () => reddit.submitComment({ id, richtext: withPicture(text), runAs: 'USER' }) },
+          { label: 'image as app', image: true, run: () => reddit.submitComment({ id, richtext: withPicture(asApp), runAs: 'APP' }) },
+        ]
+      : []),
+    { label: 'text as player', image: false, run: () => reddit.submitComment({ id, text: image ? `${text}\n\n[Result card](${image})` : text, runAs: 'USER' }) },
+    { label: 'text as app', image: false, run: () => reddit.submitComment({ id, text: image ? `${asApp}\n\n[Result card](${image})` : asApp, runAs: 'APP' }) },
+  ];
+  for (const t of tries) {
+    try {
+      await t.run();
+      await redis.set(sharedKey, '1', { expiration: new Date(Date.now() + 3 * 86_400_000) });
+      return c.json<ShareResponse>({ ok: true, text, withImage: t.image });
+    } catch (err) {
+      console.error(`share comment (${t.label}) failed`, err);
+    }
   }
-  await redis.set(sharedKey, '1', {
-    expiration: new Date(Date.now() + 3 * 86_400_000),
-  });
-  return c.json<ShareResponse>({ ok: true, text });
+  await redis.del(`${sharedKey}:lock`);
+  return fail(c, 502, 'could not post the comment right now');
 });
 
 // ---------- Leaderboards and friends ----------
+
+/** Rows on a leaderboard page set (the client pages through them; your own row is always added). */
+const LB_ROWS = 50;
 
 api.get('/leaderboard/:knotId', async (c) => {
   const knotId = c.req.param('knotId');
@@ -614,7 +683,7 @@ api.get('/leaderboard/:knotId', async (c) => {
     rows = top.filter((r) => members[r.member]);
     total = rows.length;
   } else {
-    rows = await redis.zRange(key, 0, 19, { by: 'rank', reverse: true });
+    rows = await redis.zRange(key, 0, LB_ROWS - 1, { by: 'rank', reverse: true });
     total = await redis.zCard(key);
   }
 
@@ -642,7 +711,7 @@ api.get('/leaderboard/:knotId', async (c) => {
     };
   };
   const entries = await Promise.all(
-    rows.slice(0, 20).map((r, i) => entry(r.member, r.score, i + 1))
+    rows.slice(0, LB_ROWS).map((r, i) => entry(r.member, r.score, i + 1))
   );
   let mine: LeaderEntry | null = entries.find((e) => e.isMe) ?? null;
   if (!mine && user) {

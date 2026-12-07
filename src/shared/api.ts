@@ -193,7 +193,23 @@ export type SolveResponse = {
   topWrongGuess: { guess: string; count: number } | null;
 };
 
-export type ShareResponse = { ok: boolean; text: string };
+export type ShareRequest = {
+  knotId: string;
+  /** Attach the result card picture to the comment (falls back to text if images are not allowed). */
+  image?: boolean;
+};
+export type ShareResponse = {
+  ok: boolean;
+  text: string;
+  /** The comment carries the picture (false: text only, with a link to the picture when there is one). */
+  withImage: boolean;
+  /** Already shared this knot: nothing new was posted. */
+  already?: boolean;
+};
+/** The spoiler-free result card as a PNG data URL, for the preview in the share sheet. */
+export type ShareCardResponse = { dataUrl: string };
+/** The result card uploaded to Reddit (i.redd.it), to open and save. */
+export type ShareImageResponse = { url: string };
 
 // ---------- Leaderboards and friends ----------
 

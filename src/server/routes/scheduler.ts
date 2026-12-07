@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { notifications, reddit, redis } from '@devvit/web/server';
 import { ensureDay, K } from '../core/knots';
 import { ensureDailyPost } from '../core/post';
+import { U } from '../core/users';
 import { todayUtc } from '../core/util';
 
 export const scheduler = new Hono();
@@ -49,7 +50,7 @@ scheduler.post('/refresh-stats', async (c) => {
   return ok(c, { updated });
 });
 
-/** 15:00 UTC: one push to players who opted in ("Knot No. N is ready"). */
+/** 15:00 UTC: one push to players who opted in and have not solved today's knot yet. */
 scheduler.post('/daily-reminder', async (c) => {
   const date = todayUtc();
   const sentKey = `reminder:sent:${date}`;
@@ -73,6 +74,7 @@ scheduler.post('/daily-reminder', async (c) => {
     batch = [];
   };
   for await (const userId of notifications.listOptedInUsersIterator()) {
+    if (await redis.hGet(U.solvedIds(date), userId)) continue;
     batch.push(userId);
     if (batch.length >= 1000) await flush();
   }

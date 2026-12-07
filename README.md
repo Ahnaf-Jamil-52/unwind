@@ -41,13 +41,23 @@ One calm blue look on every day: a soft blue backdrop, a cream linen disc, blue 
 
 - **Daily post**: a new knot at 00:00 UTC, pinned, with a spoiler-free tangle preview.
 - **Streaks and flair**: solve daily knots in a row; flair at 3, 7 and 30 days. Every solved knot becomes a constellation in your streak sky.
-- **Leaderboards**: everyone, this community, or friends; today or all time, with Reddit avatars.
-- **Share and challenge**: post a spoiler-free result comment, or send a friend a challenge link.
+- **Leaderboards**: everyone or friends; today or all time, with Reddit avatars. Ties go to the earlier call, then fewer moves. Your own row stays pinned when you are off the page.
+- **Share and challenge**: a spoiler-free result card picture (the starting tangle, your score, when you called it, your moves, stitched in a cross-stitch alphabet). Post it to the comments, save it from Reddit's image host, share the post link, or send a friend a challenge link. The card is drawn on the server from your stored round (`src/shared/resultCard.ts`), never uploaded by the client.
 - **Wrong-guess wall**: the crowd's best wrong guesses, one upvote per player.
 - **Calendar**: replay any past knot (streak stays safe).
 - **Knot maker**: approved makers draw their own knot, the game tidies it and fills the answer words, and moderators review it. Approved knots become community posts, and the best ones are featured on Sundays.
 - **Daily reminder**: opt in for one push a day.
 - **Live presence**: see how many people are unwinding right now.
+
+## Playing fair on Reddit
+
+The app only acts when a player asks, and never invents activity:
+
+- One daily post (scheduler at 00:00 UTC; a safety net and the mod menu never make a second one).
+- A comment only when a player taps **Post to the comments**: once per player per knot, as the player. If Reddit refuses the user action, the app posts it naming the player without a u/ mention, so nobody is pinged.
+- Reminders only to players who opted in, and not to anyone who already solved today's knot.
+- The 11 drawings are credited to Unwind, not to made-up usernames. Community knots credit their real maker.
+- Test with one account per person. Multi-player flows are covered by `npm run test:unit` against a simulated Reddit.
 
 ## Moderators and judges
 

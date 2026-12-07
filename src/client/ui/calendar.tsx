@@ -5,7 +5,7 @@ import type { ArchiveDay, ArchiveResponse, CommunityResponse } from '../../share
 import { Silhouette } from './panels';
 import { Pager, useFitRows } from './fit';
 import type { UnwindApi } from '../net/api';
-import { formatDate } from './format';
+import { byName, formatDate } from './format';
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from './icons';
 import { Mascot } from './Mascot';
 
@@ -144,7 +144,7 @@ const CommunityList = ({ api, busy, onPick }: { api: UnwindApi; busy: boolean; o
             <li key={k.knotId} className="community-row" style={{ animationDelay: `${i * 40}ms` }}>
               <Silhouette shapes={k.silhouette} />
               <span className="community-text">
-                <b>u/{k.creator}</b>
+                <b>{byName(k.creator)}</b>
                 <small>
                   {k.solvers.toLocaleString('en-US')} solved <span aria-hidden="true">/</span> {k.upvotes.toLocaleString('en-US')} upvotes
                 </small>
@@ -377,7 +377,7 @@ export const CalendarSheet = ({
                   <b>Knot No. {pick.number}</b>
                   <small>
                     {isToday ? 'Today' : formatDate(pick.date)}{' '}
-                    <span aria-hidden="true">/</span> u/{pick.creator}
+                    <span aria-hidden="true">/</span> {byName(pick.creator)}
                   </small>
                   <small>{statusText(pick)}</small>
                 </div>

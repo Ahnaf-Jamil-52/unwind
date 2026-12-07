@@ -3,6 +3,7 @@
 
 import { deflateSync } from 'node:zlib';
 import type { Edge, Pt } from '../../shared/geometry';
+import { resultCard, type ResultCardInput } from '../../shared/resultCard';
 
 const W = 800;
 const H = 420;
@@ -47,16 +48,16 @@ const chunk = (type: string, data: Uint8Array) => {
   return out;
 };
 
-const encodePng = (rgb: Uint8Array): Uint8Array => {
-  const raw = new Uint8Array((W * 3 + 1) * H);
-  for (let y = 0; y < H; y++) {
-    raw[y * (W * 3 + 1)] = 0;
-    raw.set(rgb.subarray(y * W * 3, (y + 1) * W * 3), y * (W * 3 + 1) + 1);
+const encodePng = (rgb: Uint8Array, w: number = W, h: number = H): Uint8Array => {
+  const raw = new Uint8Array((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    raw[y * (w * 3 + 1)] = 0;
+    raw.set(rgb.subarray(y * w * 3, (y + 1) * w * 3), y * (w * 3 + 1) + 1);
   }
   const ihdr = new Uint8Array(13);
   const v = new DataView(ihdr.buffer);
-  v.setUint32(0, W);
-  v.setUint32(4, H);
+  v.setUint32(0, w);
+  v.setUint32(4, h);
   ihdr[8] = 8; // bit depth
   ihdr[9] = 2; // RGB
   const parts = [
@@ -171,3 +172,9 @@ export const tangleDataUrl = (
   edges: readonly Edge[]
 ) =>
   `data:image/png;base64,${Buffer.from(tanglePng(scrambled, edges)).toString('base64')}`;
+
+/** The spoiler-free result card (src/shared/resultCard.ts) as a PNG data URL. */
+export const resultCardDataUrl = (o: ResultCardInput): string => {
+  const r = resultCard(o);
+  return `data:image/png;base64,${Buffer.from(encodePng(r.rgb, r.w, r.h)).toString('base64')}`;
+};

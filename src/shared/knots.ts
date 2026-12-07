@@ -8,6 +8,7 @@ export type SeedKnot = {
   id: string;
   number: number;
   mood: Mood;
+  /** Reddit username of the maker without u/, or 'unwind' for the team's own drawings (never a made-up user). */
   creator: string;
   answer: string;
   aliases: string[];
@@ -45,7 +46,7 @@ export const WHALE: SeedKnot = {
   id: 'k_whale',
   number: 1,
   mood: 'tide',
-  creator: 'quiet_tidepool',
+  creator: 'unwind',
   answer: 'whale',
   aliases: [
     'whale',
@@ -141,7 +142,7 @@ export const BIRD: SeedKnot = {
   id: 'k_bird',
   number: 2,
   mood: 'rain',
-  creator: 'paper_kite',
+  creator: 'unwind',
   answer: 'bird',
   aliases: [
     'bird',
@@ -217,7 +218,7 @@ export const CAT: SeedKnot = {
   id: 'k_cat',
   number: 3,
   mood: 'dawn',
-  creator: 'mitten_fields',
+  creator: 'unwind',
   answer: 'cat',
   aliases: ['cat', 'kitten', 'kitty', 'kitty cat', 'house cat'],
   close: ['dog', 'fox', 'owl', 'bear', 'rabbit', 'bunny', 'mouse'],
@@ -287,7 +288,7 @@ export const SAILBOAT: SeedKnot = {
   id: 'k_sailboat',
   number: 4,
   mood: 'ember',
-  creator: 'harbor_lights',
+  creator: 'unwind',
   answer: 'sailboat',
   aliases: [
     'sailboat',
@@ -361,7 +362,7 @@ export const ROCKET: SeedKnot = {
   id: 'k_rocket',
   number: 5,
   mood: 'night',
-  creator: 'orbit_doodles',
+  creator: 'unwind',
   answer: 'rocket',
   aliases: [
     'rocket',
@@ -440,7 +441,7 @@ export const FISH: SeedKnot = {
   id: 'k_fish',
   number: 6,
   mood: 'tide',
-  creator: 'saltwater_sam',
+  creator: 'unwind',
   answer: 'fish',
   aliases: ['fish', 'goldfish', 'carp', 'trout', 'salmon', 'tuna', 'koi'],
   close: ['whale', 'shark', 'dolphin', 'leaf', 'bird'],
@@ -497,7 +498,7 @@ export const TREE: SeedKnot = {
   id: 'k_tree',
   number: 7,
   mood: 'dawn',
-  creator: 'mossy_lantern',
+  creator: 'unwind',
   answer: 'tree',
   aliases: [
     'tree',
@@ -569,7 +570,7 @@ export const UMBRELLA: SeedKnot = {
   id: 'k_umbrella',
   number: 8,
   mood: 'rain',
-  creator: 'purl_jam',
+  creator: 'unwind',
   answer: 'umbrella',
   aliases: ['umbrella', 'parasol', 'brolly'],
   close: ['mushroom', 'jellyfish', 'hat', 'lamp', 'cane'],
@@ -629,7 +630,7 @@ export const MUSHROOM: SeedKnot = {
   id: 'k_mushroom',
   number: 9,
   mood: 'ember',
-  creator: 'velvet_fox',
+  creator: 'unwind',
   answer: 'mushroom',
   aliases: ['mushroom', 'toadstool', 'fungus', 'shroom'],
   close: ['umbrella', 'tree', 'jellyfish', 'lamp', 'hat'],
@@ -690,7 +691,7 @@ export const KEY: SeedKnot = {
   id: 'k_key',
   number: 10,
   mood: 'night',
-  creator: 'button_jar',
+  creator: 'unwind',
   answer: 'key',
   aliases: ['key', 'house key', 'door key', 'skeleton key'],
   close: ['lock', 'spoon', 'sword', 'wrench', 'padlock'],
@@ -750,7 +751,7 @@ export const CROWN: SeedKnot = {
   id: 'k_crown',
   number: 11,
   mood: 'dawn',
-  creator: 'skein_queen',
+  creator: 'unwind',
   answer: 'crown',
   aliases: ['crown', 'tiara', 'kings crown', 'royal crown'],
   close: ['castle', 'hat', 'fork', 'flower', 'cake'],

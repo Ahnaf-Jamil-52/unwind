@@ -19,6 +19,8 @@ export const U = {
   judgeCode: 'judge:code',
   /** Wrong pass code attempts in the last hour (brute force guard). */
   judgeTries: (name: string) => `judgetries:${name}`,
+  /** Reddit user ids that solved the day's knot (the reminder skips them). */
+  solvedIds: (date: string) => `solvedids:${date}`,
 } as const;
 
 export type UserRecord = {
@@ -74,6 +76,10 @@ export const recordDailySolve = async (
   date: string
 ): Promise<{ streak: number; newFlair: string | null }> => {
   const u = await getUser(name);
+  if (context.userId) {
+    await redis.hSet(U.solvedIds(date), { [context.userId]: '1' });
+    await redis.expire(U.solvedIds(date), 2 * 86_400);
+  }
   if (u.lastSolved === date) return { streak: u.streak, newFlair: null };
   const streak = u.lastSolved === addDays(date, -1) ? u.streak + 1 : 1;
   await redis.hSet(U.user(name), {

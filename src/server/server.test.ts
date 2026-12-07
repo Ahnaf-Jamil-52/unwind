@@ -20,11 +20,13 @@ type Fake = {
   as(u: string | undefined): void;
   reset(): void;
   posts: { id: string; title: string; stickied: boolean }[];
-  comments: { id: string; text: string; runAs: string }[];
+  comments: { id: string; text: string; runAs: string; image?: string }[];
+  uploads: string[];
   messages: { to: string; subject: string }[];
-  pushes: { recipients: number }[];
+  pushes: { recipients: number; ids: string[] }[];
   subscribed: string[];
   refuseUserComment: boolean;
+  refuseImageComments: boolean;
 };
 const F = fake as Fake;
 const ctx = context as { postId: string | undefined };
@@ -168,23 +170,48 @@ void test('leaderboards: everyone, friends after a challenge, all time', async (
   assert.equal(all.status, 200);
 });
 
-void test('share posts a spoiler-free comment as the player, or as the app if Reddit refuses', async () => {
+void test('share: a spoiler-free card picture, one comment per player, never a mention', async () => {
   F.as('bob');
-  const r = await post<{ ok: boolean; text: string }>('/api/share', { knotId: knot.id });
+  const card = await get<{ dataUrl: string }>(`/api/share-card/${knot.id}`);
+  assert.equal(card.status, 200);
+  assert.match(card.json.dataUrl, /^data:image\/png;base64,/);
+  const png = Buffer.from(card.json.dataUrl.split(',')[1]!, 'base64');
+  assert.equal(png.readUInt32BE(16), 1080, 'card is 1080 wide');
+  // With a picture, as the player.
+  const uploadsBefore = F.uploads.length;
+  const r = await post<{ ok: boolean; text: string; withImage: boolean }>('/api/share', { knotId: knot.id, image: true });
   assert.equal(r.status, 200);
-  assert.ok(!r.json.text.toLowerCase().includes(knot.answer), 'no spoiler');
-  assert.equal(F.comments.at(-1)?.runAs, 'USER');
-  assert.equal(F.comments.at(-1)?.id, postId);
-  const twice = await post('/api/share', { knotId: knot.id });
-  assert.equal(twice.status, 200);
+  assert.equal(r.json.withImage, true);
+  assert.ok(!r.json.text.toLowerCase().includes(knot.answer), 'no spoiler in the text');
+  const c1 = F.comments.at(-1)!;
+  assert.equal(c1.runAs, 'USER');
+  assert.equal(c1.id, postId);
+  assert.ok(c1.image, 'picture attached');
+  const twice = await post<{ already: boolean }>('/api/share', { knotId: knot.id, image: true });
+  assert.equal(twice.json.already, true);
   assert.equal(F.comments.length, 1, 'only once per knot');
+  // Save image: uploaded once, then reused.
+  const up1 = await post<{ url: string }>(`/api/share-card/${knot.id}/upload`, {});
+  const up2 = await post<{ url: string }>(`/api/share-card/${knot.id}/upload`, {});
+  assert.equal(up1.json.url, up2.json.url);
+  assert.equal(F.uploads.length - uploadsBefore, 1, 'one upload per player and knot (shared by comment and save)');
+  // Images not allowed in comments: text with a link to the card. Reddit refuses the player too: the app posts it, no u/ mention.
   F.as('carol');
   await playRound({ guessAt: 0.8 });
+  F.refuseImageComments = true;
   F.refuseUserComment = true;
-  await post('/api/share', { knotId: knot.id });
+  const r2 = await post<{ withImage: boolean }>('/api/share', { knotId: knot.id, image: true });
+  F.refuseImageComments = false;
   F.refuseUserComment = false;
-  assert.equal(F.comments.at(-1)?.runAs, 'APP');
-  assert.match(F.comments.at(-1)!.text, /carol/);
+  assert.equal(r2.json.withImage, false);
+  const c2 = F.comments.at(-1)!;
+  assert.equal(c2.runAs, 'APP');
+  assert.match(c2.text, /^carol shared:/);
+  assert.match(c2.text, /\[Result card\]\(https:/);
+  assert.ok(!F.comments.some((c) => /u\/(bob|carol)/.test(c.text)), 'no username mentions');
+  // Not solved yet: no card.
+  F.as('nobody_yet');
+  assert.equal((await get(`/api/share-card/${knot.id}`)).status, 409);
 });
 
 void test('wrong-guess wall and one vote per player', async () => {
@@ -218,9 +245,12 @@ void test('reminders, joining and presence', async () => {
   const pres = await post<{ playing: number }>('/api/presence', { knotId: knot.id });
   assert.equal(pres.status, 200);
   assert.ok(pres.json.playing >= 1);
+  // dave opted in but has not played: he gets the reminder; bob already solved today: he does not.
+  F.as('dave');
+  await post('/api/notifications', { on: true });
   const push = await post('/internal/scheduler/daily-reminder');
   assert.equal(push.status, 200);
-  assert.equal(F.pushes.at(-1)?.recipients, 1);
+  assert.deepEqual(F.pushes.at(-1)?.ids, ['t2_dave']);
 });
 
 void test('makers and moderators: a drawing goes from the maker to a community post', async () => {

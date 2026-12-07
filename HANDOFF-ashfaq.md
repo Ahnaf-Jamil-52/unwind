@@ -3,7 +3,19 @@
 Owner: Ashfaq (integration, QA, subreddit, video). Written by Ahnaf on 2026-12-06.
 Deadline: Tue Dec 8 2026, 6:00 pm PT (Dec 9, 08:00 Bangladesh). Code freeze Tue 12:00 pm PT.
 
-The server is done (branch `m1/server-live`, PR to `main`). Every endpoint in `HANDOFF-ahnaf.md` section 4 is real, backed by Redis, and the scheduler posts a new knot every day. Your job: break it on real devices, seed the subreddit so judges see a living game, and ship the submission.
+The server is done (branch `m1/server-live`, PR to `main`). Every endpoint in `HANDOFF-ahnaf.md` section 4 is real, backed by Redis, and the scheduler posts a new knot every day. Your job: break it on real devices and ship the submission.
+
+> **Read this first: r/UnwindGame was banned on 2026-12-07 for Reddit rule 2 (spam and content manipulation).** The old version of this checklist asked one tester to use several accounts and to join the subreddit "from each account so the Community leaderboard has rows". To Reddit, one person running several accounts that join, comment and vote in a brand-new community looks exactly like manipulation. The game now lives on **r/Unwindit**. Follow section 0 without exception.
+
+## 0. Reddit safety rules (no exceptions)
+
+- **One person, one account.** Never create or switch to extra accounts to test, join, comment, vote, share or fill a leaderboard. Multi-player features are tested with teammates, each on their own account and their own device.
+- **Never ask anyone to upvote**, and never vote on our own posts from several accounts.
+- **Do not advertise the subreddit around Reddit** (no repeated links in other communities, no crossposting the daily post). One honest post in the hackathon's own channels is enough.
+- **Do not mass-invite** people to the subreddit. Keep it public and under 200 members.
+- **Never invent activity**: no fake players, fake usernames, or seeded scores on the live subreddit. (The local preview uses made-up data; it never touches Reddit.)
+- The app itself only acts when a player asks: one daily post, a comment only when the player taps Post, reminders only to players who opted in (and not to anyone who already solved), no username mentions in anything the app writes.
+- For many-player checks (leaderboard with dozens of rows, friends, wall votes, challenges), use `npm run test:unit` (the whole server against a simulated Reddit with many players) and the local preview (`npm run dev:ui`).
 
 ---
 
@@ -11,11 +23,11 @@ The server is done (branch `m1/server-live`, PR to `main`). Every endpoint in `H
 
 | What | Where |
 |---|---|
-| Test subreddit | r/UnwindGame (must stay public, under 200 members). Devvit also made r/unwindit_dev for `npm run dev` playtests |
+| Test subreddit | r/Unwindit (must stay public, under 200 members). r/UnwindGame was banned. Devvit also made r/unwindit_dev for `npm run dev` playtests |
 | App listing | https://developers.reddit.com/apps/unwindit |
-| Today's post | open r/UnwindGame, it is pinned |
+| Today's post | open r/Unwindit, it is pinned |
 | Local client preview (mock, no server) | `npm run dev:ui` then http://127.0.0.1:5173/game.html |
-| Server logs | `npx devvit logs r/UnwindGame` |
+| Server logs | `npx devvit logs r/Unwindit` |
 
 ## 2. How the live game works (what to expect)
 
@@ -28,13 +40,14 @@ The server is done (branch `m1/server-live`, PR to `main`). Every endpoint in `H
 - **Logged out**: untimed only, nothing saved.
 - **Tutorial**: runs locally in the client. The server marks it done when the player first starts a real round.
 - **Knot maker**: mods can always make knots. Mods add makers in Moderator tools > Makers. Approving a knot creates a community post and messages the maker; rejecting messages them the reason.
-- **Share comment**: posted as the player. If Reddit refuses the user action, it is posted by the app as `u/name: ...`. Tell me which one you see.
-- **Reminder push**: 15:00 UTC to opted-in players ("Knot No. N is ready"). Push copy may need Devvit admin approval; if pushes never arrive, that is why.
+- **Share**: the share sheet shows a spoiler-free result card picture (drawn by the server: the starting tangle, score, when you called it, moves). **Post to the comments** posts it once per player per knot, as the player; if Reddit refuses the user action, the app posts it as `name shared: ...` (no u/ mention). If the subreddit does not allow pictures in comments, the comment is text with a link to the picture. **Save image** opens the picture on i.redd.it to save or send anywhere. **Share link** and **Challenge** open Reddit's share sheet.
+- **Pictures in comments**: turn on Mod Tools > General settings > Posts and comments > **Media in comments: Images**, so result cards show inline.
+- **Reminder push**: 15:00 UTC to opted-in players who have not solved today's knot yet ("Knot No. N is ready"). Push copy may need Devvit admin approval; if pushes never arrive, that is why.
 - **Knot maker polish** uses the built-in tidy and word bank (no outside model: that needs an admin-approved domain).
 
 ## 3. Test checklist (phone in the Reddit app AND desktop browser)
 
-Use at least three accounts: a moderator (A), a normal player (B), and a logged-out browser window (C). Tick each line and note device and result.
+Roles: A is a moderator (one teammate's own account), B is a different teammate on their own account and device, C is a logged-out browser window. **Never play A and B from the same person or device** (see section 0). Tick each line and note device and result.
 
 ### Daily loop
 - [ ] Pinned post shows the inline splash (tangle, Knot No., date, Play)
@@ -53,12 +66,13 @@ Use at least three accounts: a moderator (A), a normal player (B), and a logged-
 - [ ] After solving: start card says "You scored N today", Play again untimed works
 
 ### Social
-- [ ] Leaderboard: Everyone / Community / Friends, Today / All time; avatars load (initials if not)
+- [ ] Leaderboard: Everyone / Friends, Today / All time; avatars load (initials if not); your own row is pinned at the bottom when you are off the page; empty boards say so
 - [ ] Add B as a friend from A's leaderboard; B appears under Friends
-- [ ] Community tab shows players who pressed Join
-- [ ] Share posts the spoiler-free comment (format: `Unwind #N | called it at 31% | birdie | 812 pts`), only once per knot
+- [ ] Share sheet shows the result card picture (no answer, no solved drawing)
+- [ ] Post to the comments: the comment has the card picture and `Unwind #N | called it at 31% | birdie | 812 pts`, only once per knot
+- [ ] Save image opens the card on i.redd.it; it can be saved on a phone (long press)
 - [ ] Challenge a friend: share sheet opens; the link opens the challenge card for B; after B starts, A and B are friends
-- [ ] Wrong-guess wall: guesses from both accounts appear with counts; one vote per account
+- [ ] Wrong-guess wall: guesses from A and B (two teammates) appear with counts; one vote per player
 - [ ] Join button subscribes and disappears
 - [ ] Daily reminder toggle on and off sticks after reopening
 - [ ] "Playing now" goes to 2 with A and B both on the post
@@ -95,21 +109,21 @@ Use at least three accounts: a moderator (A), a normal player (B), and a logged-
 - [ ] Every screen fits without scrolling on a small phone
 - [ ] Sound toggle works; everything is readable without sound
 
-If something fails: note account, device, time (UTC) and what you pressed, and run `npx devvit logs r/UnwindGame` to grab the server error. Send it to me.
+If something fails: note account, device, time (UTC) and what you pressed, and run `npx devvit logs r/Unwindit` to grab the server error. Send it to me.
 
-## 4. Seeding before judging (Mon and Tue)
+## 4. Before judging (Mon and Tue)
 
-- [ ] Everyone on the team plays every daily from today, ranked, with real guesses (wrong ones fill the wall)
-- [ ] Add two or three makers; get at least 3 community knots approved so Community and the Sunday pick have content
-- [ ] Join the subreddit from each account so the Community leaderboard has rows
-- [ ] Keep the subreddit public and under 200 members; set a banner, description and rules (PG, be kind)
+- [ ] Each teammate plays the daily on their own account, as they normally would (no extra accounts, no coordinated voting)
+- [ ] Teammates who want to can become makers and submit a real drawing or two for the Community tab
+- [ ] Keep the subreddit public and under 200 members; set a banner, a description that says it is the home of the Unwind daily puzzle game (a Reddit Developer Platform hackathon entry), and rules (PG, be kind, no spam)
+- [ ] Mod Tools: allow images in comments (for result cards)
 - [ ] Optional: install https://developers.reddit.com/apps/devvit-dev-bot so admins can join
 
 ## 5. Submission (Devpost)
 
 - [ ] App listing link: https://developers.reddit.com/apps/unwindit
 - [ ] Judges' pass code (set in Moderator tools > Judges) written in the submission, with one line: "Open Settings in the game, enter the code, then tap the library icon to play every drawing"
-- [ ] Demo post link: today's pinned post on r/UnwindGame (public)
+- [ ] Demo post link: today's pinned post on r/Unwindit (public)
 - [ ] README.md in the repo root describes the game and how to play (done; update if anything changes)
 - [ ] Video under 60 s (script: plan.md section 14), public on YouTube
 - [ ] Do NOT run `devvit publish` / `npm run launch` (the hackathon asks us not to publish)
@@ -121,8 +135,8 @@ If something fails: note account, device, time (UTC) and what you pressed, and r
 npm install
 npm run deploy                         # types, lint, upload a new version
 npm run test:unit                      # checks every drawing in the library
-npx devvit install r/UnwindGame       # install or update the latest uploaded version
-npx devvit logs r/UnwindGame          # live server logs
+npx devvit install r/Unwindit         # install or update the latest uploaded version
+npx devvit logs r/Unwindit            # live server logs
 npm run dev                            # playtest: auto-reinstalls on save, streams logs
 ```
 

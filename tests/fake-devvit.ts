@@ -164,16 +164,19 @@ type FakePost = { id: string; title: string; score: number; stickied: boolean; p
 /** Recorded side effects, for assertions. */
 export const fake = {
   posts: [] as FakePost[],
-  comments: [] as { id: string; text: string; runAs: string }[],
+  comments: [] as { id: string; text: string; runAs: string; image?: string }[],
+  uploads: [] as string[],
   messages: [] as { to: string; subject: string; text: string }[],
   flairs: [] as { username: string; text: string }[],
-  pushes: [] as { title: string; body: string; recipients: number }[],
+  pushes: [] as { title: string; body: string; recipients: number; ids: string[] }[],
   realtime: [] as { channel: string; msg: unknown }[],
   subscribed: [] as string[],
   optedIn: new Set<string>(),
   mods: new Set<string>(['mod_alice']),
   /** Make the next comment as the user fail (as if Reddit refused the user action). */
   refuseUserComment: false,
+  /** Comments with pictures fail (the subreddit does not allow images in comments). */
+  refuseImageComments: false,
   /** Act as this player for the next requests (undefined = logged out). */
   as(username: string | undefined): void {
     context.username = username;
@@ -186,6 +189,8 @@ export const fake = {
     expiries.clear();
     fake.posts.length = 0;
     fake.comments.length = 0;
+    fake.uploads.length = 0;
+    fake.refuseImageComments = false;
     fake.messages.length = 0;
     fake.flairs.length = 0;
     fake.pushes.length = 0;
@@ -219,9 +224,12 @@ export const reddit = {
     if (!p) throw new Error(`no post ${id}`);
     return postObject(p);
   },
-  submitComment: async (opts: { id: string; text: string; runAs?: string }) => {
+  submitComment: async (opts: { id: string; text?: string; richtext?: RichTextBuilder; runAs?: string }) => {
     if (opts.runAs === 'USER' && fake.refuseUserComment) throw new Error('user actions not approved');
-    fake.comments.push({ id: opts.id, text: opts.text, runAs: opts.runAs ?? 'APP' });
+    const image = opts.richtext?.image_;
+    if (image && fake.refuseImageComments) throw new Error('images are not allowed in comments here');
+    const text = opts.text ?? opts.richtext?.text_ ?? '';
+    fake.comments.push({ id: opts.id, text, runAs: opts.runAs ?? 'APP', ...(image ? { image } : {}) });
     return { id: `t1_c${fake.comments.length}` };
   },
   sendPrivateMessage: async (opts: { to: string; subject: string; text: string }) => {
@@ -258,15 +266,34 @@ export const notifications = {
   listOptedInUsersIterator: async function* () {
     for (const u of fake.optedIn) yield u;
   },
-  enqueue: async (opts: { title: string; body: string; recipients: unknown[] }) => {
-    fake.pushes.push({ title: opts.title, body: opts.body, recipients: opts.recipients.length });
+  enqueue: async (opts: { title: string; body: string; recipients: { userId: string }[] }) => {
+    fake.pushes.push({ title: opts.title, body: opts.body, recipients: opts.recipients.length, ids: opts.recipients.map((r) => r.userId) });
     return { successCount: opts.recipients.length, failureCount: 0 };
   },
 };
 
 export const media = {
-  upload: async () => ({ mediaId: 'm1', mediaUrl: 'https://example.invalid/share.png' }),
+  upload: async (opts: { url: string; type: string }) => {
+    if (!opts.url.startsWith('data:image/png;base64,')) throw new Error('not a png data url');
+    fake.uploads.push(opts.url);
+    const n = fake.uploads.length;
+    return { mediaId: `m${n}`, mediaUrl: `https://i.example.invalid/card${n}.png` };
+  },
 };
+
+/** Just enough rich text for comments: paragraphs of text and one picture. */
+export class RichTextBuilder {
+  text_ = '';
+  image_: string | undefined;
+  paragraph(cb: (p: { text: (o: { text: string }) => void }) => void): this {
+    cb({ text: (o) => (this.text_ += o.text) });
+    return this;
+  }
+  image(o: { mediaUrl: string }): this {
+    this.image_ = o.mediaUrl;
+    return this;
+  }
+}
 
 export const createServer = (): never => {
   throw new Error('not available in tests');

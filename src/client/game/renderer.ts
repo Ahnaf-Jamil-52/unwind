@@ -1,9 +1,10 @@
 // Canvas 2D renderer for the hoop, fabric, yarn threads, pins, stitches and reveal.
 // Canvas 2D (not WebGL) keeps the bundle small and is fast for ~30 threads and ~25 pins.
 
-import type { KnotPalette, Mood, ThreadColor } from '../../shared/api';
+import type { ThreadColor } from '../../shared/api';
 import type { Pt } from '../../shared/geometry';
-import { FLOSS, sceneFor, shade, type Scene, type Theme } from '../theme/tokens';
+import { satinOf, withAlpha, type Room } from '../theme/rooms';
+import { shade, type Theme } from '../theme/tokens';
 import type { KnotGame } from './engine';
 
 type Hatch = { x1: number; y1: number; x2: number; y2: number; color: ThreadColor; alt: boolean; order: number };
@@ -58,10 +59,14 @@ export type DrawState = {
   beatPhase: number;
 };
 
-/** Rescue hint: the struggling pin and its home glow warm gold, the one colour outside the blues. */
-const HINT_GOLD = '#E8B04B';
-const HINT_RGB = '232, 176, 75';
+/** Rescue hint: the struggling pin and its home glow together in the room's hint colour (used by nothing else). */
 const HINT_MS = 3200;
+
+/** Relative luminance (0 dark .. 1 light) of a hex colour. */
+const lum = (hex: string) => {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+};
 
 export class BoardRenderer {
   private ctx: CanvasRenderingContext2D;
@@ -80,10 +85,13 @@ export class BoardRenderer {
     p: i * 1.7,
   }));
   private theme: Theme;
-  private mood: Mood;
-  private palette: KnotPalette | undefined;
-  private get scene(): Scene {
-    return sceneFor(this.mood, this.theme.name, this.palette);
+  private room: Room;
+  private get scene(): Room {
+    return this.room;
+  }
+  /** The fabric is dark (denim, felt at night): light marks on it. */
+  private get darkPad(): boolean {
+    return lum(this.room.fabric) < 0.4;
   }
   private hatch: Hatch[] = [];
   private hatchKey = '';
@@ -94,21 +102,30 @@ export class BoardRenderer {
   constructor(
     private canvas: HTMLCanvasElement,
     theme: Theme,
-    mood: Mood,
-    palette?: KnotPalette,
+    room: Room,
   ) {
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) throw new Error('Canvas 2D is not available');
     this.ctx = ctx;
     this.theme = theme;
-    this.mood = mood;
-    this.palette = palette;
+    this.room = room;
   }
 
   setTheme(theme: Theme): void {
     if (theme.name === this.theme.name) return;
     this.theme = theme;
     this.hoopLayer = null;
+  }
+
+  setRoom(room: Room): void {
+    if (room.id === this.room.id) return;
+    this.room = room;
+    this.hoopLayer = null;
+  }
+
+  /** A hoop ring sits outside the fabric; the song timer runs just outside it. */
+  private get framed(): boolean {
+    return this.room.hoop === 'wood' || this.room.hoop === 'bamboo' || this.room.hoop === 'flexi';
   }
 
   resize(cssSize: number): void {
@@ -149,65 +166,239 @@ export class BoardRenderer {
   }
 
   // ---- static hoop and fabric layer ----
-  /** A frameless circular fabric disc floating over the backdrop. */
+  /** The room's fabric, stretched in its hoop (or loose, with a stitched or pinked edge). */
   private buildHoop(): HTMLCanvasElement {
     const S = this.S;
     const layer = document.createElement('canvas');
     layer.width = S;
     layer.height = S;
     const g = layer.getContext('2d')!;
-    const t = this.theme;
-    const sc = this.scene;
+    const room = this.room;
     const c = S / 2;
     const R = this.fabricR;
     const rnd = mulberry32(12345);
-    const dark = t.name !== 'linen';
+    const dark = this.darkPad;
+    const d = this.dpr;
+
+    /** The fabric's outline: a circle, or a zigzag for pinked felt. */
+    const edgePath = (r: number) => {
+      g.beginPath();
+      if (room.hoop !== 'pinked') {
+        g.arc(c, c, r, 0, Math.PI * 2);
+        return;
+      }
+      const teeth = 72;
+      for (let i = 0; i <= teeth * 2; i++) {
+        const a = (i / (teeth * 2)) * Math.PI * 2;
+        const rr = i % 2 === 0 ? r : r - S * 0.012;
+        const x = c + Math.cos(a) * rr;
+        const y = c + Math.sin(a) * rr;
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+      g.closePath();
+    };
 
     // Soft lifted shadow.
     g.save();
-    g.shadowColor = dark ? 'rgba(0,0,0,0.55)' : 'rgba(10,40,45,0.35)';
+    g.shadowColor = room.dark ? 'rgba(0,0,0,0.55)' : 'rgba(30,25,20,0.32)';
     g.shadowBlur = S * 0.05;
     g.shadowOffsetY = S * 0.018;
-    g.beginPath();
-    g.arc(c, c, R, 0, Math.PI * 2);
-    g.fillStyle = sc.fabric;
+    edgePath(R);
+    g.fillStyle = room.fabric;
     g.fill();
     g.restore();
 
-    // Woven fabric, kept subtle.
+    // The fabric's own texture.
     g.save();
-    g.beginPath();
-    g.arc(c, c, R, 0, Math.PI * 2);
+    edgePath(R);
     g.clip();
-    g.fillStyle = sc.fabric;
+    g.fillStyle = room.fabric;
     g.fillRect(0, 0, S, S);
-    const step = Math.max(2, Math.round(this.dpr * 2.4));
-    for (let y = 0; y < S; y += step) {
-      g.fillStyle = t.fabricWarp;
-      g.globalAlpha = 0.35 + rnd() * 0.4;
-      g.fillRect(0, y, S, Math.max(1, this.dpr * 0.7));
+    const [hi, lo] = room.weave;
+    const thin = Math.max(1, d * 0.7);
+    switch (room.pad) {
+      case 'aida': {
+        // Cross-stitch cloth: an even grid of little holes.
+        const step = Math.max(4, Math.round(S * 0.018));
+        g.fillStyle = lo;
+        for (let y = 0; y < S; y += step) g.fillRect(0, y, S, thin);
+        for (let x = 0; x < S; x += step) g.fillRect(x, 0, thin, S);
+        g.fillStyle = hi;
+        for (let y = step / 2; y < S; y += step) for (let x = step / 2; x < S; x += step) g.fillRect(x - step * 0.22, y - step * 0.22, step * 0.44, step * 0.44);
+        break;
+      }
+      case 'felt': {
+        // Felt: no weave, a soft fuzzy speckle.
+        for (let i = 0; i < 2600; i++) {
+          g.fillStyle = rnd() < 0.5 ? hi : lo;
+          g.globalAlpha = 0.5 + rnd() * 0.5;
+          const r = (0.6 + rnd() * 1.6) * d;
+          g.beginPath();
+          g.arc(rnd() * S, rnd() * S, r, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.globalAlpha = 1;
+        break;
+      }
+      case 'denim': {
+        // Twill: fine diagonal ribs.
+        g.lineWidth = thin;
+        const step = Math.max(3, d * 3.2);
+        for (let k = -S; k < S * 2; k += step) {
+          g.strokeStyle = rnd() < 0.5 ? hi : lo;
+          g.beginPath();
+          g.moveTo(k, 0);
+          g.lineTo(k - S, S);
+          g.stroke();
+        }
+        break;
+      }
+      case 'quilt': {
+        // Cotton with diamond quilting: dashed stitch lines, each with a soft puff of shade.
+        const step = S * 0.085;
+        g.lineWidth = Math.max(1, d * 1.1);
+        g.setLineDash([d * 4, d * 3]);
+        g.strokeStyle = lo;
+        for (let k = -S; k < S * 2; k += step) {
+          g.beginPath();
+          g.moveTo(k, 0);
+          g.lineTo(k + S, S);
+          g.stroke();
+          g.beginPath();
+          g.moveTo(k, 0);
+          g.lineTo(k - S, S);
+          g.stroke();
+        }
+        g.setLineDash([]);
+        break;
+      }
+      case 'satin': {
+        const sheen = g.createLinearGradient(0, 0, S, S);
+        sheen.addColorStop(0, 'rgba(255,255,255,0)');
+        sheen.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+        sheen.addColorStop(0.55, 'rgba(255,255,255,0)');
+        sheen.addColorStop(1, 'rgba(140,100,60,0.12)');
+        g.fillStyle = sheen;
+        g.fillRect(0, 0, S, S);
+        break;
+      }
+      default: {
+        // Woven linen, canvas (coarser) and muslin (finer).
+        const step = Math.max(2, Math.round(d * (room.pad === 'canvas' ? 3.6 : room.pad === 'muslin' ? 1.8 : 2.4)));
+        const w = room.pad === 'canvas' ? thin * 1.6 : thin;
+        for (let y = 0; y < S; y += step) {
+          g.fillStyle = lo;
+          g.globalAlpha = 0.45 + rnd() * 0.45;
+          g.fillRect(0, y, S, w);
+        }
+        for (let x = 0; x < S; x += step) {
+          g.fillStyle = hi;
+          g.globalAlpha = 0.3 + rnd() * 0.4;
+          g.fillRect(x, 0, w, S);
+        }
+        g.globalAlpha = 1;
+      }
     }
-    for (let x = 0; x < S; x += step) {
-      g.fillStyle = t.fabricWeft;
-      g.globalAlpha = 0.25 + rnd() * 0.35;
-      g.fillRect(x, 0, Math.max(1, this.dpr * 0.7), S);
-    }
-    g.globalAlpha = 1;
-    // Gentle top light and a soft rim so the disc reads as a slightly domed surface.
+    // Gentle top light and a soft rim so the fabric reads as a slightly domed surface.
     const light = g.createRadialGradient(c - R * 0.3, c - R * 0.4, R * 0.05, c, c, R);
-    light.addColorStop(0, dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.5)');
+    light.addColorStop(0, dark ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.45)');
     light.addColorStop(0.6, 'rgba(255,255,255,0)');
-    light.addColorStop(1, dark ? 'rgba(0,0,0,0.25)' : 'rgba(27,34,56,0.08)');
+    light.addColorStop(1, dark ? 'rgba(0,0,0,0.28)' : 'rgba(27,34,56,0.09)');
     g.fillStyle = light;
     g.fillRect(0, 0, S, S);
     g.restore();
 
-    // Crisp edge highlight.
-    g.beginPath();
-    g.arc(c, c, R - this.dpr * 0.5, 0, Math.PI * 2);
-    g.strokeStyle = dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.9)';
-    g.lineWidth = this.dpr;
-    g.stroke();
+    switch (room.hoop) {
+      case 'wood':
+      case 'bamboo':
+      case 'flexi': {
+        // Two nested rings of an embroidery hoop, with the brass clamp at the top.
+        const ringW = S * 0.026;
+        const [a, b] = room.hoopColor;
+        const ring = (r: number, w: number) => {
+          const grad = g.createLinearGradient(c - r, c - r, c + r, c + r);
+          grad.addColorStop(0, a);
+          grad.addColorStop(1, b);
+          g.strokeStyle = grad;
+          g.lineWidth = w;
+          g.beginPath();
+          g.arc(c, c, r, 0, Math.PI * 2);
+          g.stroke();
+        };
+        g.save();
+        g.shadowColor = 'rgba(0,0,0,0.3)';
+        g.shadowBlur = S * 0.012;
+        g.shadowOffsetY = S * 0.006;
+        ring(R + ringW * 0.5, ringW);
+        g.restore();
+        ring(R + ringW * 0.5, ringW);
+        if (room.hoop !== 'flexi') {
+          // Wood grain: faint arcs along the ring.
+          g.save();
+          g.lineWidth = Math.max(1, d * 0.6);
+          for (let i = 0; i < 26; i++) {
+            const a0 = rnd() * Math.PI * 2;
+            g.strokeStyle = i % 2 ? 'rgba(90,50,20,0.25)' : 'rgba(255,240,210,0.25)';
+            g.beginPath();
+            g.arc(c, c, R + ringW * (0.15 + rnd() * 0.7), a0, a0 + 0.2 + rnd() * 0.6);
+            g.stroke();
+          }
+          g.restore();
+        }
+        // The inner ring's thin edge, and a highlight.
+        g.strokeStyle = 'rgba(255,255,255,0.35)';
+        g.lineWidth = Math.max(1, d * 0.8);
+        g.beginPath();
+        g.arc(c, c, R + ringW * 0.15, Math.PI * 1.05, Math.PI * 1.65);
+        g.stroke();
+        g.strokeStyle = 'rgba(0,0,0,0.25)';
+        g.beginPath();
+        g.arc(c, c, R, 0, Math.PI * 2);
+        g.stroke();
+        // Clamp: two small tabs and a screw at twelve o'clock.
+        const cw = S * 0.05;
+        const ch = S * 0.034;
+        const top = c - R - ringW - ch * 0.62;
+        const brass = g.createLinearGradient(c - cw / 2, 0, c + cw / 2, 0);
+        brass.addColorStop(0, '#9C7A3C');
+        brass.addColorStop(0.5, '#F3D893');
+        brass.addColorStop(1, '#8C6A2E');
+        g.fillStyle = room.hoop === 'flexi' ? b : brass;
+        this.roundRect(g, c - cw / 2, top, cw, ch, ch * 0.3);
+        g.fill();
+        g.fillStyle = 'rgba(0,0,0,0.25)';
+        g.fillRect(c - d * 0.6, top + ch * 0.15, d * 1.2, ch * 0.7);
+        break;
+      }
+      case 'stitched': {
+        // Loose quilted fabric with a running stitch around its edge.
+        g.save();
+        g.setLineDash([S * 0.016, S * 0.011]);
+        g.lineWidth = Math.max(1.2, d * 1.4);
+        g.strokeStyle = room.hoopColor[1];
+        g.beginPath();
+        g.arc(c, c, R - S * 0.016, 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+        break;
+      }
+      case 'pinked': {
+        g.strokeStyle = 'rgba(0,0,0,0.12)';
+        g.lineWidth = d;
+        edgePath(R);
+        g.stroke();
+        break;
+      }
+      default: {
+        // Frameless disc with a crisp edge highlight.
+        g.beginPath();
+        g.arc(c, c, R - d * 0.5, 0, Math.PI * 2);
+        g.strokeStyle = dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.9)';
+        g.lineWidth = d;
+        g.stroke();
+      }
+    }
     return layer;
   }
 
@@ -247,13 +438,13 @@ export class BoardRenderer {
     g.clearRect(0, 0, S, S);
     g.drawImage(this.hoopLayer, 0, 0);
 
-    const t = this.theme;
     const time = now / 1000;
     const calm = game.reducedMotion;
     if (!calm && game.phase !== 'done') this.drawAmbient(time);
     const w = Math.max(2.4 * this.dpr, S * 0.0105);
     const revealT = game.revealT(now);
     const sc = this.scene;
+    const hint = this.room.hint;
 
     if (state.timerFrac !== null) this.drawTimer(state);
 
@@ -269,7 +460,7 @@ export class BoardRenderer {
       im.shapes.forEach((shape) => {
         const pts = shape.points.map((q) => this.px(q));
         if (pts.length < 3) return;
-        g.fillStyle = FLOSS[shape.color][t.name][0];
+        g.fillStyle = satinOf(this.room, shape.color)[0];
         g.beginPath();
         const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
         const start = mid(pts[pts.length - 1]!, pts[0]!);
@@ -302,7 +493,7 @@ export class BoardRenderer {
         const h = this.hatch[i]!;
         const a = this.px({ x: h.x1, y: h.y1 });
         const b = this.px({ x: h.x2, y: h.y2 });
-        const floss = FLOSS[h.color][t.name];
+        const floss = satinOf(this.room, h.color);
         g.strokeStyle = 'rgba(0,0,0,0.12)';
         g.beginPath();
         g.moveTo(a.x + this.dpr * 0.6, a.y + this.dpr * 0.9);
@@ -413,7 +604,7 @@ export class BoardRenderer {
 
     g.lineCap = 'round';
     // Shadows for raised yarn.
-    g.strokeStyle = t.threadShadow;
+    g.strokeStyle = this.room.threadShadow;
     paths.forEach((p) => {
       if (p.sewn || (p.basting && bastingFade <= 0)) return;
       g.lineWidth = w * (p.hot ? 1.35 : 1.15) * (p.basting ? 0.62 : 1);
@@ -439,7 +630,7 @@ export class BoardRenderer {
         g.globalAlpha = 0.3 * bastingFade * ghost;
         g.setLineDash([w * 0.9, w * 1.4]);
         g.lineWidth = w * 0.45;
-        g.strokeStyle = t.stitch;
+        g.strokeStyle = this.room.stitch;
         stroke(p);
         return;
       }
@@ -452,15 +643,15 @@ export class BoardRenderer {
         if (draw <= 0) return;
         const end = { x: p.a.x + (p.b.x - p.a.x) * draw, y: p.a.y + (p.b.y - p.a.y) * draw };
         const part: ThreadPath = { ...p, b: end, cp: { x: (p.a.x + end.x) / 2, y: (p.a.y + end.y) / 2 } };
-        g.strokeStyle = t.stitchShadow;
+        g.strokeStyle = this.room.stitchShadow;
         stroke(part, this.dpr * 0.7, this.dpr * 1);
-        g.strokeStyle = t.stitch;
+        g.strokeStyle = this.room.stitch;
         stroke(part);
         return;
       }
-      g.strokeStyle = t.stitchShadow;
+      g.strokeStyle = this.room.stitchShadow;
       stroke(p, this.dpr * 0.7, this.dpr * 1);
-      g.strokeStyle = t.stitch;
+      g.strokeStyle = this.room.stitch;
       stroke(p);
     });
     g.globalAlpha = 1;
@@ -530,7 +721,7 @@ export class BoardRenderer {
       game.reveal.dots.forEach((d) => {
         const p = this.px(d);
         g.globalAlpha = a * ghost;
-        g.fillStyle = FLOSS[d.color][t.name][0];
+        g.fillStyle = satinOf(this.room, d.color)[0];
         g.beginPath();
         g.arc(p.x, p.y, d.r * this.fabricR * 2, 0, Math.PI * 2);
         g.fill();
@@ -563,7 +754,7 @@ export class BoardRenderer {
     }
 
     if (game.phase === 'play') {
-      // Rescue: the struggling pin and a soft dot at its home glow gold together, like a pair.
+      // Rescue: the struggling pin and a soft dot at its home glow together in the hint colour, like a pair.
       game.hintAt.forEach((at, i) => {
         const h = game.homes[i];
         if (at === null || !h || game.locked[i]) return;
@@ -575,32 +766,43 @@ export class BoardRenderer {
         const r = S * 0.05 * (1 + pulse * 0.2);
         g.save();
         const glow = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-        glow.addColorStop(0, `rgba(${HINT_RGB}, ${0.75 * fade})`);
-        glow.addColorStop(0.45, `rgba(${HINT_RGB}, ${0.35 * fade})`);
-        glow.addColorStop(1, `rgba(${HINT_RGB}, 0)`);
+        glow.addColorStop(0, withAlpha(hint, 0.75 * fade));
+        glow.addColorStop(0.45, withAlpha(hint, 0.35 * fade));
+        glow.addColorStop(1, withAlpha(hint, 0));
         g.fillStyle = glow;
         g.beginPath();
         g.arc(p.x, p.y, r, 0, Math.PI * 2);
         g.fill();
-        g.fillStyle = `rgba(${HINT_RGB}, ${fade})`;
+        g.fillStyle = withAlpha(hint, fade);
         g.beginPath();
         g.arc(p.x, p.y, Math.max(3 * this.dpr, S * 0.009), 0, Math.PI * 2);
         g.fill();
         g.restore();
       });
-      // Warmth: a halo around the dragged pin, faint and small when far, full and bright when close.
+      // Warmth: a halo around the dragged pin that grows, brightens and pulses faster as it nears
+      // home (like a metal detector). It is wider than a fingertip, and on touch the pin rides above
+      // the finger, so the glow is always in view.
       if (game.drag >= 0 && game.homes[game.drag]) {
         const p = nodes[game.drag]!;
         const wk = game.warmth;
-        const r = S * 0.03 * (1 + wk * 1.1);
+        const period = 1100 - wk * 850;
+        const beat = calm ? 0.5 : 0.5 + 0.5 * Math.sin((now / period) * Math.PI * 2);
+        const r = S * (0.032 + 0.07 * wk) * (1 + beat * 0.08 * (0.3 + wk));
+        const ac = sc.accent;
         const halo = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-        halo.addColorStop(0, `rgba(94, 155, 209, ${0.08 + 0.5 * wk})`);
-        halo.addColorStop(0.6, `rgba(141, 180, 222, ${0.05 + 0.3 * wk})`);
-        halo.addColorStop(1, 'rgba(141, 180, 222, 0)');
+        halo.addColorStop(0, withAlpha(ac, 0.1 + 0.5 * wk));
+        halo.addColorStop(0.55, withAlpha(ac, 0.05 + 0.28 * wk));
+        halo.addColorStop(1, withAlpha(ac, 0));
         g.fillStyle = halo;
         g.beginPath();
         g.arc(p.x, p.y, r, 0, Math.PI * 2);
         g.fill();
+        // A thin ring at the halo's edge makes its size easy to read.
+        g.strokeStyle = withAlpha(ac, 0.18 + 0.5 * wk);
+        g.lineWidth = this.dpr * (1 + wk * 1.4);
+        g.beginPath();
+        g.arc(p.x, p.y, r * 0.92, 0, Math.PI * 2);
+        g.stroke();
         if (wk > 0.85) {
           const beat = 0.5 + 0.5 * Math.sin(now / 90);
           g.strokeStyle = sc.accent;
@@ -639,8 +841,8 @@ export class BoardRenderer {
           const k = since / 900;
           const glowR = r * (1.6 + k * 1.4);
           const halo = g.createRadialGradient(p.x, p.y, r * 0.5, p.x, p.y, glowR);
-          halo.addColorStop(0, `rgba(141, 180, 222, ${0.55 * (1 - k)})`);
-          halo.addColorStop(1, 'rgba(141, 180, 222, 0)');
+          halo.addColorStop(0, withAlpha(sc.accent, 0.5 * (1 - k)));
+          halo.addColorStop(1, withAlpha(sc.accent, 0));
           g.fillStyle = halo;
           g.beginPath();
           g.arc(p.x, p.y, glowR, 0, Math.PI * 2);
@@ -648,25 +850,25 @@ export class BoardRenderer {
         }
         g.globalAlpha = pinAlpha;
         // Shadow grows and drifts as the pin lifts.
-        g.fillStyle = t.pinShadow;
+        g.fillStyle = this.room.pinShadow;
         g.beginPath();
         g.ellipse(p.x + r * (0.3 + lift * 0.8), p.y + r * (0.45 + lift * 1.1), r * (1 + lift * 0.15), r * (0.92 + lift * 0.1), 0, 0, Math.PI * 2);
         g.fill();
         const head = g.createRadialGradient(p.x - r * 0.38, p.y - r * 0.42, r * 0.08, p.x, p.y, r);
         const hinted = !game.reveal && !game.locked[i] && game.hintAt[i] !== null && now - game.hintAt[i]! < HINT_MS;
         if (hinted) {
-          // The hinted pin wears the same gold as its home dot, with a breathing halo.
+          // The hinted pin wears the same colour as its home dot, with a breathing halo.
           const pulse = 0.5 + 0.5 * Math.sin(((now - game.hintAt[i]!) / HINT_MS) * Math.PI * 8);
           const hr = r * (2 + pulse * 0.5);
           const halo = g.createRadialGradient(p.x, p.y, r * 0.6, p.x, p.y, hr);
-          halo.addColorStop(0, `rgba(${HINT_RGB}, 0.6)`);
-          halo.addColorStop(1, `rgba(${HINT_RGB}, 0)`);
+          halo.addColorStop(0, withAlpha(hint, 0.6));
+          halo.addColorStop(1, withAlpha(hint, 0));
           g.fillStyle = halo;
           g.beginPath();
           g.arc(p.x, p.y, hr, 0, Math.PI * 2);
           g.fill();
         }
-        const pc = hinted ? HINT_GOLD : sc.pins[i % sc.pins.length]!;
+        const pc = hinted ? hint : sc.pins[i % sc.pins.length]!;
         head.addColorStop(0, shade(pc, 0.55));
         head.addColorStop(0.42, pc);
         head.addColorStop(1, shade(pc, -0.45));
@@ -680,7 +882,7 @@ export class BoardRenderer {
         g.fill();
         if (game.locked[i] && !game.reveal) {
           // Sewn in place (anchors and every pin brought home): a small cross stitch over the pin head.
-          g.strokeStyle = t.name === 'linen' ? 'rgba(27,34,56,0.85)' : 'rgba(255,244,228,0.9)';
+          g.strokeStyle = lum(pc) > 0.6 ? 'rgba(27,34,56,0.85)' : 'rgba(255,248,236,0.92)';
           g.lineWidth = Math.max(1.4 * this.dpr, r * 0.28);
           g.lineCap = 'round';
           g.beginPath();
@@ -739,14 +941,14 @@ export class BoardRenderer {
     const g = this.ctx;
     const S = this.S;
     const c = S / 2;
-    const r = this.fabricR + S * 0.022;
+    const r = this.fabricR + S * (this.framed ? 0.044 : 0.022);
     const frac = Math.max(0, Math.min(1, state.timerFrac ?? 0));
     const pulse = state.timerUrgent ? 0.5 + 0.5 * Math.sin(state.beatPhase * Math.PI * 2) : 0;
     const start = -Math.PI / 2;
     g.save();
     g.lineCap = 'round';
     g.lineWidth = Math.max(3 * this.dpr, S * 0.011);
-    g.strokeStyle = this.theme.name === 'linen' ? 'rgba(255,244,228,0.22)' : 'rgba(255,244,228,0.1)';
+    g.strokeStyle = this.room.dark ? 'rgba(255,244,228,0.14)' : 'rgba(255,244,228,0.3)';
     g.beginPath();
     g.arc(c, c, r, 0, Math.PI * 2);
     g.stroke();
@@ -771,7 +973,6 @@ export class BoardRenderer {
 
   private drawFx(game: KnotGame, now: number): void {
     const g = this.ctx;
-    const t = this.theme;
     const yarn: [string, string, string] = [this.scene.floss[0]!, this.scene.floss[2]!, shade(this.scene.floss[1]!, 0.4)];
     const S = this.S;
     game.fx = game.fx.filter((f) => {
@@ -802,7 +1003,7 @@ export class BoardRenderer {
       if (f.kind === 'ripple') {
         if (age > 0.4) return false;
         const p = this.px(f.at);
-        g.strokeStyle = t.name === 'linen' ? 'rgba(80,50,20,0.25)' : 'rgba(255,255,255,0.18)';
+        g.strokeStyle = this.darkPad ? 'rgba(255,255,255,0.22)' : 'rgba(80,50,20,0.25)';
         g.globalAlpha = 1 - age / 0.4;
         g.lineWidth = this.dpr * 1.2;
         g.beginPath();

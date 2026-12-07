@@ -20,7 +20,9 @@ The server is done (branch `m1/server-live`, PR to `main`). Every endpoint in `H
 ## 2. How the live game works (what to expect)
 
 - **Daily post**: 00:00 UTC (6:00 am Bangladesh) the scheduler creates "Knot No. N", pins it and unpins yesterday's. 00:05 UTC a safety-net job does it again if midnight failed. Mods can force it any time with the subreddit menu item **Post today's knot** (safe to press twice, it never makes two posts).
-- **Knot order**: the 11 seed knots in `src/shared/knots.ts` rotate. On Sundays the top-scoring approved community knot is featured instead, if one is waiting.
+- **Knot order**: one picture a day from the 157 drawings (`ALL_KNOTS` in `src/shared/library.ts`: the 11 hand-made seeds, then 146 library drawings). On Sundays the top-scoring approved community knot is featured instead, if one is waiting.
+- **Rooms**: each knot has its own room (backdrop, fabric, hoop, thread and pin colours), the same for everyone that day. Eleven rooms in `src/client/theme/rooms.ts`.
+- **Knot library and judges' pass**: mods always see a library icon in the top bar and a **Knot library** button in Settings. Judges unlock the same with a pass code: a mod sets it in Moderator tools > **Judges**, and it goes in the Devpost submission. Library rounds are unranked practice: no leaderboard, no streak, played locally, ticked on that device.
 - **One ranked attempt per user per knot**. Leaving mid-round and pressing Start again resumes the same attempt (same hearts, guess and peeks; the board itself restarts). After solving, Start becomes an untimed replay.
 - **Streak**: only daily knots solved on their own UTC day count (5 minutes of grace after midnight). Past and community knots never change it. Flair at 3, 7, 30.
 - **Logged out**: untimed only, nothing saved.
@@ -38,7 +40,8 @@ Use at least three accounts: a moderator (A), a normal player (B), and a logged-
 - [ ] Pinned post shows the inline splash (tangle, Knot No., date, Play)
 - [ ] Play opens the game; opening scene; start card shows today's knot, creator, "playing now"
 - [ ] First visit: Purl tutorial (house knot) runs and does not come back on the next visit
-- [ ] Ranked round: warmth on first grab, pins lock when dropped close, rescue ring after 3 misses, cascades, solve when all pins are home
+- [ ] Ranked round: warmth on first grab (anywhere on the board), pin lifts above the finger on phones, pins lock when dropped close, gold hint after 3 misses, cascades, top counter shows pins sewn (e.g. 3/10), solve when all pins are home
+- [ ] Rooms: tomorrow's knot is in a different room; text and buttons stay readable in dark rooms (cutting mat, denim, night, velvet)
 - [ ] Guess: wrong costs a heart, a near miss is free once, correct shows "Called it at X%" with points; 3 wrong locks guessing but solving still works
 - [ ] Let the song run out, then finish: in-time points are 0
 - [ ] Result card: Score, Details (histogram), Crowd (heat replay, top wrong guess)
@@ -61,6 +64,14 @@ Use at least three accounts: a moderator (A), a normal player (B), and a logged-
 - [ ] Calendar shows every published day; solved days filled, played ringed; opening a past day plays it; streak unchanged
 - [ ] Streak sky shows a constellation per solved day
 - [ ] Community browser lists approved knots (Top and New); opening one plays it
+
+### Knot library and judges
+- [ ] A (mod): library icon in the top bar; library opens with 157 drawings, shelves, Not played / Played, Show pictures
+- [ ] A: play a library drawing; result card shows the answer; Next drawing goes on to an unplayed one; the tile is ticked afterwards
+- [ ] A: Moderator tools > Judges: set a code (4 to 32 letters, digits, dashes)
+- [ ] B (not a mod): no library icon; Settings shows "Judging the hackathon?"; a wrong code says so; the right code opens the library
+- [ ] B: B's daily ranked attempt and streak are unchanged by library rounds
+- [ ] C (logged out): no pass field, no library
 
 ### Maker and mod
 - [ ] A (mod) adds B as a maker in Moderator tools > Makers
@@ -94,6 +105,7 @@ If something fails: note account, device, time (UTC) and what you pressed, and r
 ## 5. Submission (Devpost)
 
 - [ ] App listing link: https://developers.reddit.com/apps/unwindit
+- [ ] Judges' pass code (set in Moderator tools > Judges) written in the submission, with one line: "Open Settings in the game, enter the code, then tap the library icon to play every drawing"
 - [ ] Demo post link: today's pinned post on r/UnwindGame (public)
 - [ ] README.md in the repo root describes the game and how to play (done; update if anything changes)
 - [ ] Video under 60 s (script: plan.md section 14), public on YouTube
@@ -105,6 +117,7 @@ If something fails: note account, device, time (UTC) and what you pressed, and r
 ```bash
 npm install
 npm run deploy                         # types, lint, upload a new version
+npm run test:unit                      # checks every drawing in the library
 npx devvit install r/UnwindGame       # install or update the latest uploaded version
 npx devvit logs r/UnwindGame          # live server logs
 npm run dev                            # playtest: auto-reinstalls on save, streams logs

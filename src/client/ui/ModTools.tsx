@@ -2,7 +2,7 @@
 // Only subreddit moderators see this (user.isMod). The server enforces it on every call.
 
 import { useEffect, useState } from 'react';
-import type { MakersResponse, PendingKnot } from '../../shared/api';
+import type { JudgeCodeResponse, MakersResponse, PendingKnot } from '../../shared/api';
 import { buildKnot, type BuiltKnot } from '../../shared/maker';
 import type { UnwindApi } from '../net/api';
 import { audio } from '../audio/engine';
@@ -60,7 +60,9 @@ type Props = {
 };
 
 export const ModTools = ({ api, hidden, onClose, onTest }: Props) => {
-  const [tab, setTab] = useState<'queue' | 'makers'>('queue');
+  const [tab, setTab] = useState<'queue' | 'makers' | 'judges'>('queue');
+  const [judge, setJudge] = useState<JudgeCodeResponse | null>(null);
+  const [newCode, setNewCode] = useState('');
   const [queue, setQueue] = useState<PendingKnot[] | null>(null);
   const [makers, setMakers] = useState<MakersResponse['makers'] | null>(null);
   const [open, setOpen] = useState<PendingKnot | null>(null);
@@ -85,6 +87,10 @@ export const ModTools = ({ api, hidden, onClose, onTest }: Props) => {
       .makers()
       .then((r) => !cancelled && setMakers(r.makers))
       .catch(() => !cancelled && setMakers([]));
+    void api
+      .judgeCode()
+      .then((r) => !cancelled && setJudge(r))
+      .catch(() => !cancelled && setJudge({ code: null, judges: [] }));
     return () => {
       cancelled = true;
     };
@@ -140,6 +146,18 @@ export const ModTools = ({ api, hidden, onClose, onTest }: Props) => {
     }
   };
 
+  const saveCode = async (code: string) => {
+    audio.tap();
+    try {
+      const r = await api.setJudgeCode(code.trim());
+      setJudge(r);
+      setNewCode('');
+      setNote(r.code ? `Judges' pass code is now ${r.code}.` : "Judges' pass is off.");
+    } catch {
+      setNote('Use 4 to 32 letters, digits or dashes.');
+    }
+  };
+
   return (
     <div
       className="maker mod"
@@ -151,7 +169,7 @@ export const ModTools = ({ api, hidden, onClose, onTest }: Props) => {
         <div>
           <small>Moderator tools</small>
           <strong>
-            {open ? 'Review' : tab === 'queue' ? 'Knot queue' : 'Knot makers'}
+            {open ? 'Review' : tab === 'queue' ? 'Knot queue' : tab === 'makers' ? 'Knot makers' : 'Judges'}
           </strong>
         </div>
         {open ? (
@@ -191,6 +209,14 @@ export const ModTools = ({ api, hidden, onClose, onTest }: Props) => {
             onClick={() => setTab('makers')}
           >
             Makers
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === 'judges'}
+            className={tab === 'judges' ? 'is-on' : ''}
+            onClick={() => setTab('judges')}
+          >
+            Judges
           </button>
         </div>
       )}
@@ -364,6 +390,60 @@ export const ModTools = ({ api, hidden, onClose, onTest }: Props) => {
                   >
                     Remove
                   </button>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
+
+      {!open && tab === 'judges' && (
+        <section className="maker-body mod-panel">
+          <p className="body">
+            Judges who type this code in Settings can play every drawing in the knot library, unranked.
+            Moderators always can. Put the code in the hackathon submission.
+          </p>
+          <p className="mod-code">
+            {judge === null ? 'Loading' : judge.code ? <b>{judge.code}</b> : 'No pass code set'}
+          </p>
+          <form
+            className="mod-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveCode(newCode);
+            }}
+          >
+            <label className="field">
+              <span>{judge?.code ? 'Change the code' : 'Set a code'}</span>
+              <input
+                value={newCode}
+                onChange={(e) => setNewCode(e.target.value)}
+                placeholder="e.g. UNWIND-JUDGE-26"
+                autoComplete="off"
+                maxLength={32}
+              />
+            </label>
+            <button className="btn is-primary" type="submit" disabled={newCode.trim().length < 4}>
+              Save
+            </button>
+          </form>
+          {judge?.code && (
+            <button className="btn is-text" onClick={() => void saveCode('')}>
+              Turn the pass off
+            </button>
+          )}
+          {judge && judge.judges.length > 0 && (
+            <ol className="mod-list">
+              {judge.judges.map((name) => (
+                <li key={name} className="mod-maker">
+                  <span className="lb-avatar" aria-hidden="true">
+                    {name.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="mod-row-text">
+                    <b>u/{name}</b>
+                    <small>has the library</small>
+                  </span>
+                  <span />
                 </li>
               ))}
             </ol>

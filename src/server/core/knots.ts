@@ -3,14 +3,14 @@
 import { redis } from '@devvit/web/server';
 import type { PublicKnot } from '../../shared/api';
 import { countCrossings, type Pt } from '../../shared/geometry';
-import {
-  BRAND_KNOT_PALETTE,
-  SEED_KNOTS,
-  type SeedKnot,
-} from '../../shared/knots';
+import { BRAND_KNOT_PALETTE, type SeedKnot } from '../../shared/knots';
+import { ALL_KNOTS } from '../../shared/library';
 import type { BuiltKnot } from '../../shared/maker';
 import { scrambleKnot, simplify } from '../../shared/scramble';
 import { addDays, dayIndex, parseJson, randomId, todayUtc } from './util';
+
+/** The daily queue: the seed knots, then the drawing library (one picture per day, in order). */
+const DAILY_QUEUE: SeedKnot[] = ALL_KNOTS;
 
 export type StoredKnot = SeedKnot & {
   date: string;
@@ -24,8 +24,11 @@ export type StoredKnot = SeedKnot & {
   rules?: number;
 };
 
-/** v2 (2026-12-06): easier weekday crossing bands, no pin starting within 0.18 of home. */
-const RULES = 2;
+/**
+ * v2 (2026-12-06): easier weekday crossing bands, no pin starting within 0.18 of home.
+ * v3 (2026-12-07): no free pin starts on top of another pin.
+ */
+const RULES = 3;
 
 export const K = {
   knot: (id: string) => `knot:${id}`,
@@ -118,7 +121,7 @@ export const predictNext = async (date: string): Promise<SeedKnot> => {
     if (pick) return pick;
   }
   const used = Number((await redis.get(K.seedIndex)) ?? '0');
-  return SEED_KNOTS[used % SEED_KNOTS.length]!;
+  return DAILY_QUEUE[used % DAILY_QUEUE.length]!;
 };
 
 /** Knot ids hold only letters, digits and underscores, so they are safe in realtime channel names. */
@@ -170,7 +173,7 @@ export const ensureDay = async (
         }
         if (!base) {
           const used = await redis.incrBy(K.seedIndex, 1);
-          base = SEED_KNOTS[(used - 1) % SEED_KNOTS.length]!;
+          base = DAILY_QUEUE[(used - 1) % DAILY_QUEUE.length]!;
         }
         const number = await redis.incrBy(K.seq, 1);
         const knot = finish(

@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
-import type { Mood } from '../../shared/api';
 import type { KnotGame } from '../game/engine';
 import { BoardRenderer, type DrawState } from '../game/renderer';
+import type { Room } from '../theme/rooms';
 import type { Theme } from '../theme/tokens';
 
 type BoardProps = {
   game: KnotGame;
   theme: Theme;
-  mood: Mood;
+  /** The knot's room: fabric, hoop, thread and pin colours. */
+  room: Room;
   interactive: boolean;
   drawState: () => DrawState;
   /** Optional cap on the board size in CSS px. */
@@ -17,13 +18,16 @@ type BoardProps = {
   className?: string | undefined;
 };
 
-const HIT_RADIUS_CSS = 30;
+/** Grab radius on screen: generous for fingers, tighter for a mouse so neighbours are not grabbed by mistake. */
+const HIT_RADIUS_CSS = { touch: 32, mouse: 22 } as const;
+/** On touch the dragged pin floats this far above the finger, so the finger never hides it or its glow. */
+const TOUCH_LIFT_CSS = 46;
 const MAX_ZOOM = 2.5;
 
 /** Board zoom: screen = translate(tx, ty) + s * local (CSS px, origin at the board's top left). */
 type View = { s: number; tx: number; ty: number };
 
-export const Board = ({ game, theme, mood, interactive, drawState, maxSize, children, label, className }: BoardProps) => {
+export const Board = ({ game, theme, room, interactive, drawState, maxSize, children, label, className }: BoardProps) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<BoardRenderer | null>(null);
@@ -79,7 +83,7 @@ export const Board = ({ game, theme, mood, interactive, drawState, maxSize, chil
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const r = new BoardRenderer(canvas, theme, mood);
+    const r = new BoardRenderer(canvas, theme, room);
     rendererRef.current = r;
     if (sizeRef.current) r.resize(sizeRef.current);
     let raf = 0;
@@ -92,13 +96,17 @@ export const Board = ({ game, theme, mood, interactive, drawState, maxSize, chil
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-    // The renderer lives as long as the game and mood.
+    // The renderer lives as long as the game; theme and room changes are pushed into it below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, mood]);
+  }, [game]);
 
   useEffect(() => {
     rendererRef.current?.setTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    rendererRef.current?.setRoom(room);
+  }, [room]);
 
   useEffect(() => {
     if (size) rendererRef.current?.resize(size);
@@ -117,7 +125,8 @@ export const Board = ({ game, theme, mood, interactive, drawState, maxSize, chil
     return rendererRef.current!.toBoard((e.clientX - rect.left) * k, (e.clientY - rect.top) * k);
   };
   /** Hit radius stays the same size on screen at any zoom. */
-  const hitRadius = () => rendererRef.current!.cssToBoard(HIT_RADIUS_CSS / view.current.s);
+  const hitRadius = (pointerType = 'touch') =>
+    rendererRef.current!.cssToBoard((pointerType === 'mouse' ? HIT_RADIUS_CSS.mouse : HIT_RADIUS_CSS.touch) / view.current.s);
 
   const startGesture = (kind: 'pinch' | 'pan') => {
     const pts = [...touches.current.values()];
@@ -139,7 +148,8 @@ export const Board = ({ game, theme, mood, interactive, drawState, maxSize, chil
       return;
     }
     const p = local(e);
-    if (game.pointerDown(p, hitRadius())) {
+    const lift = e.pointerType === 'touch' ? rendererRef.current.cssToBoard(TOUCH_LIFT_CSS / view.current.s) : 0;
+    if (game.pointerDown(p, hitRadius(e.pointerType), lift)) {
       setGrabbing(true);
       e.preventDefault();
       return;
@@ -175,7 +185,7 @@ export const Board = ({ game, theme, mood, interactive, drawState, maxSize, chil
       game.pointerMove(p);
       e.preventDefault();
     } else if (interactiveRef.current && e.pointerType === 'mouse') {
-      game.setHover(game.hitTest(p, hitRadius()));
+      game.setHover(game.hitTest(p, hitRadius('mouse')));
     }
   };
   const onUp = (e: PointerEvent<HTMLCanvasElement>) => {

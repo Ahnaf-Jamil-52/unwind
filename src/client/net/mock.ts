@@ -134,6 +134,10 @@ const attemptFor = (knotId: string, offset: number): AttemptSummary | null => {
 };
 
 /** `override` plays a fixed knot (the first-launch tutorial) with a gentle tangle. */
+// ---------- Knot library preview ----------
+const JUDGE_KEY = 'unwind-mock-judge';
+const JUDGE_CODE_KEY = 'unwind-mock-judge-code';
+
 // ---------- Moderator preview ----------
 const MOD_DECIDED = 'unwind-mock-mod-decided';
 const MAKERS_KEY = 'unwind-mock-makers';
@@ -274,6 +278,8 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
           canMake: !guest && params.get('maker') !== '0',
           // Preview: you are a moderator unless ?mod=0.
           isMod: !guest && params.get('mod') !== '0',
+          // Preview: the knot library is open unless ?library=0 (or a judge pass was entered).
+          library: !guest && (params.get('library') !== '0' || localStorage.getItem(JUDGE_KEY) === '1'),
         },
         community: 'UnwindKnots',
         isToday: offset === 0 && source === 'daily',
@@ -535,6 +541,25 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
     setNotifications: async (req) => {
       localStorage.setItem('unwind-mock-notify', req.on ? '1' : '0');
       return delay({ on: req.on });
+    },
+    // Preview only: on Reddit the library comes from the server (mods and judges), so the answers
+    // are never shipped in the public bundle. The constant check lets the build drop this import.
+    library: async () => {
+      if (import.meta.env.VITE_UNWIND_MOCK !== '1') return { knots: [] };
+      const { ALL_KNOTS } = await import('../../shared/library');
+      return delay({ knots: ALL_KNOTS });
+    },
+    redeemJudge: async (code) => {
+      const want = localStorage.getItem(JUDGE_CODE_KEY) ?? 'JUDGE-2026';
+      const ok = code.trim().toLowerCase() === want.toLowerCase();
+      if (ok) localStorage.setItem(JUDGE_KEY, '1');
+      return delay({ ok, library: ok || params.get('library') !== '0', message: ok ? 'Library unlocked. Every drawing is yours to play.' : 'That pass code is not right.' });
+    },
+    judgeCode: async () => delay({ code: localStorage.getItem(JUDGE_CODE_KEY) ?? 'JUDGE-2026', judges: localStorage.getItem(JUDGE_KEY) === '1' ? ['you'] : [] }),
+    setJudgeCode: async (code) => {
+      if (code.trim()) localStorage.setItem(JUDGE_CODE_KEY, code.trim());
+      else localStorage.removeItem(JUDGE_CODE_KEY);
+      return delay({ code: code.trim() || null, judges: localStorage.getItem(JUDGE_KEY) === '1' ? ['you'] : [] });
     },
     subscribe: async () => {
       localStorage.setItem('unwind-mock-member', '1');

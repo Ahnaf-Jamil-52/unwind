@@ -26,6 +26,9 @@ import type {
   GuessRequest,
   GuessResponse,
   InitResponse,
+  JudgeCodeResponse,
+  JudgeResponse,
+  LibraryResponse,
   MoveBatchRequest,
   MoveBatchResponse,
   ShareResponse,
@@ -71,15 +74,22 @@ export type UnwindApi = {
   subscribe(): Promise<SubscribeResponse>;
   /** Live count of players on this knot. Returns an unsubscribe function. */
   watchPresence(knotId: string, onCount: (playing: number) => void): () => void;
+  /** Every drawing, playable unranked (moderators and judges only). */
+  library(): Promise<LibraryResponse>;
+  /** Unlock the library for this account with the judges' pass code. */
+  redeemJudge(code: string): Promise<JudgeResponse>;
+  /** Moderators: read or change the judges' pass code (empty turns it off). */
+  judgeCode(): Promise<JudgeCodeResponse>;
+  setJudgeCode(code: string): Promise<JudgeCodeResponse>;
 };
 
-const json = async <T>(path: string, body?: unknown): Promise<T> => {
+const json = async <T>(path: string, body?: unknown, okStatuses: number[] = []): Promise<T> => {
   const res = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status} on ${path}`);
+  if (!res.ok && !okStatuses.includes(res.status)) throw new Error(`HTTP ${res.status} on ${path}`);
   return (await res.json()) as T;
 };
 
@@ -110,6 +120,11 @@ const serverApi: UnwindApi = {
   acceptChallenge: (req) => json<FriendResponse>('/api/challenge/accept', req),
   setNotifications: (req) => json<NotificationsResponse>('/api/notifications', req),
   subscribe: () => json<SubscribeResponse>('/api/subscribe', {}),
+  library: () => json<LibraryResponse>('/api/library'),
+  // 429 (too many tries) still carries a message for the player.
+  redeemJudge: (code) => json<JudgeResponse>('/api/judge', { code }, [429]),
+  judgeCode: () => json<JudgeCodeResponse>('/api/mod/judge'),
+  setJudgeCode: (code) => json<JudgeCodeResponse>('/api/mod/judge', { code }),
   watchPresence: (knotId, onCount) => {
     // Heartbeat keeps this player counted; the server broadcasts counts on the realtime channel.
     let stopped = false;

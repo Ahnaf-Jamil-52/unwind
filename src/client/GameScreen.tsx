@@ -6,16 +6,19 @@ import { KnotGame, type GameEvent } from './game/engine';
 import type { DrawState } from './game/renderer';
 import type { UnwindApi } from './net/api';
 import { applyTheme, BRAND, preferredTheme, prefersReducedMotion, THEMES, type ThemeName } from './theme/tokens';
+import { applyRoom, roomFor } from './theme/rooms';
 import { Board } from './ui/Board';
 import { Lockup } from './ui/Brand';
 import { LivingPatch, type Anchor, type Bounds } from './ui/LivingPatch';
-import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, SettingsIcon, ThreadIcon } from './ui/icons';
+import { BoardIcon, CalendarIcon, ClockIcon, GuessDot, LibraryIcon, PinIcon, SettingsIcon } from './ui/icons';
 import { SettingsSheet } from './ui/settings';
 import { Mascot } from './ui/Mascot';
 import { WallSheet } from './ui/wall';
 import { CalendarSheet } from './ui/calendar';
 import { CoachLine, GhostTouch, Spotlight, TOUR, TutorialDone, TutorialStart } from './ui/Coach';
 import { countCrossings, type Pt } from '../shared/geometry';
+import { levelOf } from './ui/library';
+import { SHELVES, type Shelf } from '../shared/shelves';
 import { LeaderboardSheet, ShareSheet } from './ui/social';
 import { withArticle } from './ui/format';
 import { GuessSheet, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
@@ -52,12 +55,32 @@ type GameScreenProps = {
   onModerate?: (() => void) | undefined;
   /** Start the tutorial again (from Settings). */
   onTutorial?: (() => void) | undefined;
+  /** Open the knot library (moderators and judges). */
+  onLibrary?: (() => void) | undefined;
+  /** A library practice round: unranked, played locally, with a way on to the next drawing. */
+  practice?:
+    | {
+        number: number;
+        shelf: Shelf;
+        onExit: () => void;
+        onNext: () => void;
+        onSolved: (r: { moves: number; score: number | null }) => void;
+      }
+    | undefined;
+  /** Settings: unlock the library with the judges' pass code. Resolves the message to show. */
+  onJudgeCode?: ((code: string) => Promise<{ ok: boolean; message: string }>) | undefined;
 };
 
-export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, tutorial, onTutorial, makerTest, onMake, onModerate }: GameScreenProps) => {
-  // Guided rounds (tutorial, maker test) hide the daily extras.
-  const guided = !!tutorial || !!makerTest;
+export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, tutorial, onTutorial, makerTest, onMake, onModerate, onLibrary, practice, onJudgeCode }: GameScreenProps) => {
+  // Guided rounds (tutorial, maker test, library practice) hide the daily extras.
+  const guided = !!tutorial || !!makerTest || !!practice;
   const knot = init.knot;
+  // Every knot has its own room: backdrop, fabric, hoop, thread and pin colours.
+  const room = useMemo(() => roomFor(knot), [knot]);
+  const practiceRef = useRef(practice);
+  useEffect(() => {
+    practiceRef.current = practice;
+  });
   const themeName: ThemeName = preferredTheme();
   const theme = THEMES[themeName];
   const [game, setGame] = useState(() => new KnotGame(knot));
@@ -106,7 +129,10 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
     modeRef.current = mode;
   }, [phase, mode]);
 
-  useEffect(() => applyTheme(theme, knot.mood), [theme, knot.mood]);
+  useEffect(() => {
+    applyTheme(theme, knot.mood);
+    applyRoom(room);
+  }, [theme, knot.mood, room]);
   // Live presence: how many people have this knot open right now.
   useEffect(() => api.watchPresence(knot.id, setPlayingNow), [api, knot.id]);
   useEffect(() => {
@@ -181,6 +207,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
       }, 4200);
       vibrate(30);
       setSolve(res);
+      practiceRef.current?.onSolved({ moves: game.moves, score: res.score?.total ?? null });
       setPhase('reveal');
       setTimeout(() => setShowAnswer(true), game.reducedMotion ? 400 : 2900);
       if (!game.reducedMotion) {
@@ -475,7 +502,9 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
 
   const outlineEdges = useMemo(() => game.edges.filter((_, i) => game.edgeKinds[i] !== 'basting'), [game]);
 
-  const crossingsLabel = useMemo(() => (hud.crossings === 0 ? 'free' : `${hud.crossings}`), [hud.crossings]);
+  // The goal is every pin sewn home, so the HUD counts sewn pins (crossings rise and fall on the way).
+  const movable = Math.max(1, knot.scrambled.length - knot.anchors.length);
+  const sewnCount = Math.round(hud.progress * movable);
   const ranked = mode === 'ranked';
   const canGuess = phase === 'play' && calledAt === null && hearts > 0;
 
@@ -518,6 +547,11 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
                 <small>Tutorial</small>
                 <strong>How to play</strong>
               </div>
+            ) : practice && phase !== 'intro' ? (
+              <div className="knot-no">
+                <small>Library</small>
+                <strong>No. {practice.number}</strong>
+              </div>
             ) : makerTest && phase !== 'intro' ? (
               <div className="knot-no">
                 <small>Testing</small>
@@ -534,8 +568,9 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
           </div>
           <div className="topbar-center">
             {phase === 'play' && (
-              <span key={bump} className={`pill fade-swap ${bump ? 'is-bump' : ''} ${hud.crossings === 0 ? 'is-done' : ''}`} aria-label={`${hud.crossings} crossings left`}>
-                <ThreadIcon /> {crossingsLabel}
+              <span key={bump} className={`pill fade-swap ${bump ? 'is-bump' : ''} ${sewnCount === movable ? 'is-done' : ''}`} aria-label={`${sewnCount} of ${movable} pins sewn, ${hud.crossings} crossings left`}>
+                <PinIcon /> {sewnCount}
+                <small>/{movable}</small>
               </span>
             )}
           </div>
@@ -552,6 +587,16 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
             {makerTest && phase !== 'reveal' && (
               <button className="btn is-text is-on-bg" onClick={() => (audio.tap(), makerTest.onExit())}>
                 Back
+              </button>
+            )}
+            {practice && phase !== 'reveal' && (
+              <button className="btn is-text is-on-bg" onClick={() => (audio.tap(), practice.onExit())}>
+                Library
+              </button>
+            )}
+            {!guided && onLibrary && init.user.library && phase !== 'play' && phase !== 'reveal' && (
+              <button className="icon-btn fade-swap" onClick={() => (audio.swish(), onLibrary())} aria-label="Knot library">
+                <LibraryIcon />
               </button>
             )}
             {tutorial && phase === 'play' && (
@@ -580,7 +625,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
         <Board
           game={game}
           theme={theme}
-          mood={knot.mood}
+          room={room}
           interactive={phase === 'play'}
           drawState={drawState}
           label={`Knot number ${knot.number}: ${hud.crossings} crossings left. Drag the pins so no threads cross.`}
@@ -610,8 +655,31 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
               </button>
             </div>
           )}
+          {showStart && practice && (
+            <div className={`surface start-card ${leaving ? 'is-leaving' : ''}`} role="region" aria-labelledby="lib-start-title">
+              <p className="meta">
+                <span>{SHELVES.find((x) => x.id === practice.shelf)?.label ?? 'Library'}</span>
+                <span>{levelOf({ home: knot.scrambled, anchors: knot.anchors })}</span>
+                <span>{room.name}</span>
+              </p>
+              <div className="card-head">
+                <h1 className="title" id="lib-start-title">
+                  Library No. {practice.number}
+                </h1>
+                <Mascot mood="think" size={64} />
+              </div>
+              <p className="body">A practice round. Guess early for more points. Nothing goes on the leaderboard.</p>
+              <button className="btn is-primary is-wide" disabled={busy} onClick={() => void start('ranked')}>
+                Start
+              </button>
+              <button className="btn is-text" disabled={busy} onClick={() => void start('calm')}>
+                Play without a timer
+              </button>
+            </div>
+          )}
           {showStart && !guided && (
             <StartCard
+              roomName={room.name}
               init={init}
               onStart={(m) => void start(m)}
               busy={busy}
@@ -644,6 +712,35 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
                   {makerTest.forMod ? 'Back to the review' : 'Back to the maker'}
                 </button>
               </div>
+            </div>
+          )}
+          {phase === 'result' && solve && practice && (
+            <div className="surface result" role="dialog" aria-labelledby="lib-done">
+              <div className="card-head">
+                <div>
+                  <p className="meta">Library No. {practice.number}</p>
+                  <h2 className="title" id="lib-done">
+                    {withArticle(solve.reveal.answer)}
+                  </h2>
+                </div>
+                <Mascot mood="cheer" size={88} yarn />
+              </div>
+              <p className="body">
+                {solve.score
+                  ? `${solve.score.total} points. ${solve.score.calledAtP !== null ? `Called it at ${Math.round(solve.score.calledAtP * 100)}%` : 'No guess'}, ${game.moves} moves.`
+                  : `Unwound in ${game.moves} moves.`}
+              </p>
+              <div className="actions">
+                <button className="btn is-primary" onClick={() => (audio.swish(), practice.onNext())}>
+                  Next drawing
+                </button>
+                <button className="btn is-secondary" onClick={() => (audio.tap(), practice.onExit())}>
+                  Library
+                </button>
+              </div>
+              <button className="btn is-text is-inline-meta" onClick={() => void start('calm')}>
+                Play it again
+              </button>
             </div>
           )}
           {phase === 'result' && solve && !guided && (
@@ -693,7 +790,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
         <Spotlight step={TOUR[tourStep]!} index={tourStep} total={TOUR.length} onNext={() => setTourStep((s) => s + 1)} pinAt={knot.anchors[0] !== undefined ? knot.scrambled[knot.anchors[0]]! : null} />
       )}
       {patchOn && solve && (
-        <LivingPatch reveal={solve.reveal} edges={outlineEdges} theme={theme} accent={BRAND.ocean} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
+        <LivingPatch reveal={solve.reveal} edges={outlineEdges} room={room} accent={BRAND.ocean} anchor={patchAnchor} bounds={patchBounds} onTap={() => audio.chime()} />
       )}
       {guessOpen && (
         <GuessSheet
@@ -772,6 +869,15 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
                   onTutorial();
                 }
           }
+          onLibrary={
+            guided || !onLibrary || !init.user.library
+              ? undefined
+              : () => {
+                  setSettingsOpen(false);
+                  onLibrary();
+                }
+          }
+          onJudgeCode={guided || !init.user.username || init.user.library ? undefined : onJudgeCode}
         />
       )}
       <Toast toast={toast} />

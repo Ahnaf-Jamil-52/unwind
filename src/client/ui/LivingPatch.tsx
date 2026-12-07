@@ -17,7 +17,7 @@ import { useEffect, useRef } from 'react';
 import type { KnotReveal } from '../../shared/api';
 import type { Edge } from '../../shared/geometry';
 import { buildPatch } from '../game/patch';
-import type { Theme } from '../theme/tokens';
+import type { Room } from '../theme/rooms';
 
 export type Anchor = { left: number; top: number; span: number };
 export type Bounds = { left: number; top: number; right: number; bottom: number };
@@ -25,7 +25,8 @@ export type Bounds = { left: number; top: number; right: number; bottom: number 
 type Props = {
   reveal: KnotReveal;
   edges: Edge[];
-  theme: Theme;
+  /** The knot's room: the patch is embroidered in its floss. */
+  room: Room;
   accent: string;
   anchor: () => Anchor | null;
   bounds: () => Bounds;
@@ -55,7 +56,7 @@ const mirrored = (src: HTMLCanvasElement): HTMLCanvasElement => {
   return c;
 };
 
-export const LivingPatch = ({ reveal, edges, theme, accent, anchor, bounds, onTap }: Props) => {
+export const LivingPatch = ({ reveal, edges, room, accent, anchor, bounds, onTap }: Props) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const onTapRef = useRef(onTap);
   useEffect(() => {
@@ -67,7 +68,7 @@ export const LivingPatch = ({ reveal, edges, theme, accent, anchor, bounds, onTa
     const a = anchor();
     if (!canvas || !a) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const patch = buildPatch(reveal, edges, theme, a.span, dpr);
+    const patch = buildPatch(reveal, edges, room, a.span, dpr);
     const g = canvas.getContext('2d')!;
     const motion = reveal.motion ?? 'float';
     const nativeLeft = (reveal.facing ?? 'left') === 'left';
@@ -362,7 +363,7 @@ export const LivingPatch = ({ reveal, edges, theme, accent, anchor, bounds, onTa
     };
     // Built once per reveal; anchor and bounds are read live.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reveal, edges, theme]);
+  }, [reveal, edges, room]);
 
   return <canvas ref={canvasRef} className="living-patch" aria-hidden="true" />;
 };

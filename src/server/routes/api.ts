@@ -20,7 +20,12 @@ import type {
   GuessRequest,
   GuessResponse,
   InitResponse,
+  JudgeCodeRequest,
+  JudgeCodeResponse,
+  JudgeRequest,
+  JudgeResponse,
   KnotReveal,
+  LibraryResponse,
   LeaderEntry,
   LeaderboardResponse,
   MakerRequest,
@@ -100,12 +105,15 @@ import {
   wallFor,
 } from '../core/play';
 import { createCommunityPost } from '../core/post';
+import { ALL_KNOTS } from '../../shared/library';
 import {
   avatarOf,
   bumpMakerKnots,
   getFriends,
+  getJudges,
   getMakers,
   getUser,
+  hasLibrary,
   isMaker,
   isMember,
   isMod,
@@ -204,7 +212,7 @@ api.get('/init', async (c) => {
   }
   if (!knot) return fail(c, 404, 'knot not found');
 
-  const [rec, attempt, mod, maker, member, optedIn, next, solvers, playing] =
+  const [rec, attempt, mod, maker, member, optedIn, next, solvers, playing, library] =
     await Promise.all([
       user ? getUser(user) : null,
       user ? getAttempt(knot.id, user) : null,
@@ -217,6 +225,7 @@ api.get('/init', async (c) => {
       predictNext(addDays(today, 1)),
       solverCount(knot.id),
       presenceCount(knot.id),
+      hasLibrary(user),
     ]);
 
   const res: InitResponse = {
@@ -230,6 +239,7 @@ api.get('/init', async (c) => {
       notifications: optedIn,
       canMake: Boolean(user) && (mod || maker),
       isMod: mod,
+      library,
     },
     community: context.subredditName,
     isToday: knot.source === 'daily' && knot.date === today,
@@ -1031,6 +1041,73 @@ api.post('/mod/makers', async (c) => {
     await redis.hDel(U.makers, [name]);
   }
   return c.json<MakersResponse>({ makers: await getMakers() });
+});
+
+// ---------- Knot library (moderators and judges) ----------
+
+/**
+ * Every drawing with its answer and layout, so it can be played locally and unranked. Only for
+ * moderators and judges: everyone else gets one ranked knot a day and never sees future answers.
+ */
+api.get('/library', async (c) => {
+  if (!(await hasLibrary(await me())))
+    return fail(c, 403, 'the library is for moderators and judges');
+  return c.json<LibraryResponse>({ knots: ALL_KNOTS });
+});
+
+const CODE_RE = /^[A-Za-z0-9-]{4,32}$/;
+
+/** A judge types the pass code once; their account keeps library access. */
+api.post('/judge', async (c) => {
+  const user = await me();
+  if (!user) return fail(c, 401, 'sign in to Reddit first');
+  const req = await body<JudgeRequest>(c);
+  const tries = U.judgeTries(user);
+  const n = await redis.incrBy(tries, 1);
+  if (n === 1) await redis.expire(tries, 3600);
+  if (n > 8)
+    return c.json<JudgeResponse>(
+      { ok: false, library: false, message: 'Too many tries. Wait an hour.' },
+      429
+    );
+  const code = await redis.get(U.judgeCode);
+  const given = typeof req.code === 'string' ? req.code.trim() : '';
+  if (!code || !CODE_RE.test(given) || given.toLowerCase() !== code.toLowerCase())
+    return c.json<JudgeResponse>({
+      ok: false,
+      library: await hasLibrary(user),
+      message: 'That pass code is not right.',
+    });
+  await redis.hSet(U.judges, { [user]: todayUtc() });
+  await redis.del(tries);
+  console.log(`[judge] ${user} unlocked the library`);
+  return c.json<JudgeResponse>({
+    ok: true,
+    library: true,
+    message: 'Library unlocked. Every drawing is yours to play.',
+  });
+});
+
+api.get('/mod/judge', async (c) => {
+  if (!(await isMod(await me()))) return fail(c, 403, 'moderators only');
+  return c.json<JudgeCodeResponse>({
+    code: (await redis.get(U.judgeCode)) ?? null,
+    judges: await getJudges(),
+  });
+});
+
+api.post('/mod/judge', async (c) => {
+  if (!(await isMod(await me()))) return fail(c, 403, 'moderators only');
+  const req = await body<JudgeCodeRequest>(c);
+  const code = typeof req.code === 'string' ? req.code.trim() : '';
+  if (code === '') await redis.del(U.judgeCode);
+  else if (!CODE_RE.test(code))
+    return fail(c, 400, 'use 4 to 32 letters, digits or dashes');
+  else await redis.set(U.judgeCode, code);
+  return c.json<JudgeCodeResponse>({
+    code: code || null,
+    judges: await getJudges(),
+  });
 });
 
 api.all('/*', (c) => fail(c, 404, 'unknown endpoint'));

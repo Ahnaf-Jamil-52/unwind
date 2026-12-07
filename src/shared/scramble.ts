@@ -53,11 +53,20 @@ export const scrambleKnot = (
         Math.hypot(l[id]!.x - knot.home[id]!.x, l[id]!.y - knot.home[id]!.y) <
         0.18
     ).length;
-  // Random swaps until the count lands in the band with no pin near home. A swap is kept when it
-  // does not make things worse (dense drawings can start above the band and only get close to it).
+  // A free pin starting on top of another pin (often a sewn anchor) is hard to pick up.
+  const crowded = (l: Pt[]) => {
+    let n = 0;
+    for (const id of free)
+      for (let j = 0; j < l.length; j++)
+        if (j !== id && Math.hypot(l[id]!.x - l[j]!.x, l[id]!.y - l[j]!.y) < 0.07) n++;
+    return n;
+  };
+  // Random swaps until the count lands in the band with no pin near home or crowded. A swap is kept
+  // when it does not make things worse (dense drawings can start above the band and only get close).
   const off = (l: Pt[], c: number) =>
     (c < band[0] ? band[0] - c : c > band[1] ? c - band[1] : 0) +
-    nearHome(l) * 50;
+    nearHome(l) * 50 +
+    crowded(l) * 30;
   let layout = place(order);
   let cost = off(layout, countCrossings(layout, knot.edges));
   for (let step = 0; step < 800 && cost > 0; step++) {

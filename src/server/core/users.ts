@@ -13,6 +13,12 @@ export const U = {
   makers: 'makers',
   mod: (name: string) => `modcache:${name}`,
   avatar: (name: string) => `avatar:${name}`,
+  /** username -> ISO date: judges who unlocked the knot library with the pass code. */
+  judges: 'judges',
+  /** The judges' pass code, set by a moderator (absent = no pass). */
+  judgeCode: 'judge:code',
+  /** Wrong pass code attempts in the last hour (brute force guard). */
+  judgeTries: (name: string) => `judgetries:${name}`,
 } as const;
 
 export type UserRecord = {
@@ -152,4 +158,15 @@ export const avatarOf = async (name: string): Promise<string | null> => {
     expiration: new Date(Date.now() + 86_400_000),
   });
   return url || null;
+};
+
+/** Judges who entered the pass code, by name. */
+export const getJudges = async (): Promise<string[]> =>
+  (await redis.hKeys(U.judges)).sort((a, b) => a.localeCompare(b));
+
+/** The knot library (play any drawing, unranked) is open to moderators and pass holders. */
+export const hasLibrary = async (name: string | null): Promise<boolean> => {
+  if (!name) return false;
+  if (await redis.hGet(U.judges, name)) return true;
+  return isMod(name);
 };

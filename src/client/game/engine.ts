@@ -37,8 +37,13 @@ export const BOARD_LIMIT = 0.455;
 const SETTLE = 0.006;
 /** A pin dropped this close to its true place is pulled in and sewn (locked). Same radius on the server. */
 export { LOCK };
-/** Warmth fades to zero this far beyond the lock radius. */
-const WARM_RANGE = 0.42;
+/**
+ * Warmth fades to zero this far beyond the lock radius. It spans the whole board (about 0.91 across),
+ * so a pin always answers hot or cold wherever it is picked up (revised 2026-12-07: no dead zone).
+ */
+const WARM_RANGE = 0.82;
+/** How quickly a touch-dragged pin rises above the finger (share of the gap closed per move event). */
+const LIFT_EASE = 0.3;
 /** Misses on one pin before its target is shown briefly. */
 const RESCUE_AFTER = 3;
 
@@ -83,6 +88,8 @@ export class KnotGame {
   liftedAt: number | null = null;
   private dragStart: Pt | null = null;
   private grabOffset: Pt = { x: 0, y: 0 };
+  /** Where the grab offset is heading: straight above the finger on touch, so the finger never hides the pin. */
+  private liftTarget: Pt = { x: 0, y: 0 };
   private crossPoints = new Map<string, Pt>();
   private listeners = new Set<(e: GameEvent) => void>();
   private snapping = new Set<number>();
@@ -200,17 +207,27 @@ export class KnotGame {
     });
   }
 
-  hitTest(p: Pt, radius: number): number {
+  /**
+   * The pin under a point. Free pins win over sewn ones within the radius, so a free pin resting
+   * next to (or on top of) a sewn pin can always be picked up.
+   */
+  hitTest(p: Pt, radius: number, preferFree = true): number {
     let best = -1;
     let bd = radius;
+    let free = -1;
+    let fd = radius;
     this.nodes.forEach((n, i) => {
       const d = Math.hypot(n.x - p.x, n.y - p.y);
       if (d < bd) {
         bd = d;
         best = i;
       }
+      if (!this.locked[i] && d < fd) {
+        fd = d;
+        free = i;
+      }
     });
-    return best;
+    return preferFree && free >= 0 ? free : best;
   }
 
   private clamp(p: Pt): Pt {
@@ -221,7 +238,8 @@ export class KnotGame {
     return { x: 0.5 + (dx / d) * BOARD_LIMIT, y: 0.5 + (dy / d) * BOARD_LIMIT };
   }
 
-  pointerDown(p: Pt, radius: number): boolean {
+  /** lift: on touch, how far (board units) the pin floats above the finger while dragged. */
+  pointerDown(p: Pt, radius: number, lift = 0): boolean {
     if (this.phase !== 'play') return false;
     const id = this.hitTest(p, radius);
     if (id < 0) return false;
@@ -238,12 +256,18 @@ export class KnotGame {
     }
     this.dragStart = { ...this.nodes[id]! };
     this.grabOffset = { x: this.nodes[id]!.x - p.x, y: this.nodes[id]!.y - p.y };
+    this.liftTarget = lift > 0 ? { x: 0, y: -lift } : { ...this.grabOffset };
     this.emit({ type: 'grab', id });
     return true;
   }
 
   pointerMove(p: Pt): void {
     if (this.drag < 0) return;
+    // Ease the offset toward its target: the pin rises smoothly instead of jumping.
+    this.grabOffset = {
+      x: this.grabOffset.x + (this.liftTarget.x - this.grabOffset.x) * LIFT_EASE,
+      y: this.grabOffset.y + (this.liftTarget.y - this.grabOffset.y) * LIFT_EASE,
+    };
     const next = this.clamp({ x: p.x + this.grabOffset.x, y: p.y + this.grabOffset.y });
     this.nodes[this.drag] = next;
     this.settled[this.drag] = false;

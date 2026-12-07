@@ -40,11 +40,12 @@ body {
 button { font: inherit; color: inherit; }
 p, h1, h2 { margin: 0; }
 
-/* ---------- Backdrop: one calm colour field ---------- */
+/* ---------- Backdrop: the knot's room (oak table, picnic cloth, cutting mat...) ---------- */
 .table {
   position: fixed;
   inset: 0;
-  background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+  background: var(--room-bg, linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%));
+  transition: background-color 400ms;
 }
 .grain { display: none; }
 
@@ -141,6 +142,11 @@ p, h1, h2 { margin: 0; }
   padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-5) max(var(--space-5), env(safe-area-inset-bottom));
   gap: var(--space-4);
 }
+/* Phones: the board takes nearly the full width (it is what you touch). */
+@media (max-width: 520px) {
+  .stage { padding-left: max(var(--space-2), env(safe-area-inset-left)); padding-right: max(var(--space-2), env(safe-area-inset-right)); }
+  .topbar, .panel { padding: 0 var(--space-2); }
+}
 .board-wrap { grid-area: board; }
 /* The panel holds the start card, the play controls or the result: always in flow, never on top of the board. */
 .panel {
@@ -195,9 +201,11 @@ p, h1, h2 { margin: 0; }
   font-variant-numeric: tabular-nums;
 }
 .pill svg { opacity: 0.7; }
+.pill small { font-size: 15px; color: var(--on-bg-muted); margin-left: -4px; }
+.pill.is-done { color: var(--on-bg-accent); }
 .pill.is-bump { animation: bump 360ms var(--ease-spring); }
 
-.hearts { display: flex; align-items: center; gap: 6px; color: var(--accent); }
+.hearts { display: flex; align-items: center; gap: 6px; color: var(--on-bg-accent, var(--accent)); }
 .heart { display: inline-flex; }
 .heart.is-lost { animation: dot-pop 320ms var(--ease-out); }
 
@@ -234,7 +242,7 @@ p, h1, h2 { margin: 0; }
 }
 .progress-line > span:first-child { display: none; }
 .progress-track { height: 4px; border-radius: 999px; background: var(--on-bg-chip); overflow: hidden; }
-.progress-fill { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 450ms var(--ease-out); }
+.progress-fill { display: block; height: 100%; border-radius: 999px; background: var(--on-bg-accent, var(--accent)); transition: width 450ms var(--ease-out); }
 .progress-line .time { min-width: 3ch; text-align: right; }
 .hint { color: var(--on-bg-muted); font-weight: 700; font-size: 14px; text-align: center; }
 
@@ -536,6 +544,8 @@ p, h1, h2 { margin: 0; }
 .mod-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-4) 0; text-align: center; }
 .mod-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-2); margin-bottom: var(--space-3); }
 .mod-add .btn { min-height: 46px; padding: 0 20px; }
+.mod-code { margin: var(--space-3) 0; padding: 12px 14px; border-radius: 14px; background: var(--chip); font-weight: 800; color: var(--text-muted); text-align: center; }
+.mod-code b { font-family: var(--font-display); font-weight: 600; font-size: 22px; letter-spacing: 0.06em; color: var(--text); user-select: all; -webkit-user-select: all; }
 .mod-maker { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 8px 8px 8px 10px; border-radius: 16px; background: var(--chip); }
 .mod-maker .btn.is-text { min-height: 40px; padding: 0 10px; }
 .maker-issue { margin: 0; font-size: 13px; font-weight: 700; color: var(--text-muted); }
@@ -1414,3 +1424,48 @@ p, h1, h2 { margin: 0; }
 }
 .mod-back { justify-self: center; }
 @media (min-height: 860px) { .maker { justify-content: safe center; } }
+
+/* ---------- Knot library (moderators and judges) ---------- */
+.sheet.is-library { width: min(640px, 100%); max-height: min(90vh, 820px); }
+.lib-shelves, .lib-tools { flex: none; }
+.lib-shelves { flex-wrap: nowrap; overflow-x: auto; margin: var(--space-3) calc(-1 * var(--space-5)) 0; padding: 0 var(--space-5) 2px; scrollbar-width: none; }
+.lib-shelves::-webkit-scrollbar { display: none; }
+.lib-shelves button { min-height: 34px; font-size: 13px; }
+.lib-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.lib-reveal { display: inline-flex; align-items: center; gap: 8px; margin-top: var(--space-2); font-size: 13px; font-weight: 800; color: var(--text-muted); cursor: pointer; }
+.lib-reveal input { width: 18px; height: 18px; accent-color: var(--accent-card); }
+.lib-grid-wrap { flex: 1; min-height: 160px; overflow-y: auto; margin: var(--space-3) calc(-1 * var(--space-2)) 0; padding: 2px var(--space-2) var(--space-2); overscroll-behavior: contain; }
+.lib-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); }
+.lib-tile {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: var(--space-2) 6px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--chip);
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out), box-shadow 160ms;
+}
+.lib-tile:hover { box-shadow: 0 2px 10px var(--shadow); }
+.lib-tile:active { transform: scale(0.96); }
+.lib-tile:focus-visible { outline: 2px solid var(--accent-card); outline-offset: 2px; }
+.lib-thumb { width: 64px; height: 64px; }
+.lib-num { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; border: 2px dashed var(--text-muted); font-family: var(--font-display); font-weight: 600; font-size: 22px; color: var(--text-muted); }
+.lib-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: 13px; text-transform: capitalize; }
+.lib-meta { font-size: 11px; font-weight: 700; color: var(--text-muted); }
+.lib-check { position: absolute; top: 6px; right: 6px; min-width: 22px; padding: 2px 6px; border-radius: 999px; background: var(--accent-card); color: var(--accent-card-ink); font-size: 10px; font-weight: 800; }
+.lib-tile.is-played .lib-thumb { opacity: 0.85; }
+
+/* ---------- Judges' pass (Settings) ---------- */
+.judge-pass { margin: 0 0 var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--chip); }
+.judge-pass label { display: block; font-size: 13px; font-weight: 700; color: var(--text-muted); }
+.judge-pass .sheet-row { margin-top: var(--space-2); }
+.judge-pass .guess-input { height: 46px; font-size: 15px; letter-spacing: 0.04em; }
+.judge-note { margin-top: var(--space-2); font-size: 13px; font-weight: 800; }
+.judge-note.is-good { color: var(--accent-card); }
+.judge-note.is-bad { color: #C0453A; }

@@ -80,6 +80,11 @@ export type InitResponse = {
     canMake: boolean;
     /** Subreddit moderator: can open the moderator tools (review queue, makers). */
     isMod: boolean;
+    /**
+     * Can open the knot library: play any drawing, unranked (moderators, and judges who entered the
+     * pass code). Everyone else plays one ranked knot a day.
+     */
+    library: boolean;
   };
   /** The subreddit this post lives in, without the r/ prefix. */
   community: string;
@@ -321,3 +326,16 @@ export type ModDecisionResponse = { ok: boolean; knotId?: string };
 /** GET /api/mod/makers and POST /api/mod/makers { username, add } (mods only) */
 export type MakersResponse = { makers: { username: string; approvedAt: string; knots: number }[] };
 export type MakerRequest = { username: string; add: boolean };
+
+// ---------- Knot library (moderators and judges) ----------
+
+/** A library drawing with everything needed to play it locally (answer and home layout included). */
+export type LibraryKnot = import('./knots').SeedKnot & { shelf: import('./shelves').Shelf };
+/** GET /api/library (moderators and pass holders only) */
+export type LibraryResponse = { knots: LibraryKnot[] };
+/** POST /api/judge { code }: unlock the library for this account with the judges' pass code. */
+export type JudgeRequest = { code: string };
+export type JudgeResponse = { ok: boolean; library: boolean; message: string };
+/** GET /api/mod/judge and POST /api/mod/judge { code } (mods only; empty code turns the pass off). */
+export type JudgeCodeRequest = { code: string };
+export type JudgeCodeResponse = { code: string | null; judges: string[] };

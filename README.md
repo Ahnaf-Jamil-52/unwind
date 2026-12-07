@@ -9,8 +9,8 @@ Built with Devvit Web for Reddit's Game of the Day Hackathon 2026.
 ## How to play
 
 1. Open today's knot post and tap **Play**.
-2. Every pin has one true home. Pick one up: the halo grows warmer and the note slides into tune as you get close.
-3. Drop a pin near its home and it is sewn in place. A pin whose neighbours are all sewn glides home by itself.
+2. Every pin has one true home. Pick one up: the halo pulses faster and warmer, anywhere on the board, and the note slides into tune as you get close. On phones the pin lifts above your finger so you can see it.
+3. Drop a pin near its home and it is sewn in place. A pin whose neighbours are all sewn glides home by itself. Miss three times and a gold hint shows where one pin belongs. The counter at the top shows pins sewn.
 4. Know what the picture is? Tap **Guess**. The earlier you call it, the more points (up to 600). You have three hearts; a near miss is free once.
 5. Finish before the song ends for the in-time bonus, beat par for move points, and release the last pin on the beat for a perfect cadence.
 6. The finished embroidery comes alive. Your result card shows your score, how the crowd guessed, a heat replay of where everyone dragged, and the funniest wrong guesses.
@@ -28,6 +28,10 @@ One ranked attempt per day. Play again untimed as often as you like. Logged-out 
 
 Progress p is the larger of the share of pins sewn home and half the share of pin homes you have peeked, so reading every home early never pays.
 
+### Rooms
+
+Every knot is stitched somewhere different: a blue studio, an oak table, a picnic cloth, a quilting room, a cutting mat, a denim bench, a night lamp, a cork board, a window seat, a velvet sewing box or a wool basket. Each room brings its own fabric (linen, aida, felt, denim, quilt, satin), hoop and thread colours. Everyone sees the same room on the same day.
+
 ## Community features
 
 - **Daily post**: a new knot at 00:00 UTC, pinned, with a spoiler-free tangle preview.
@@ -40,10 +44,12 @@ Progress p is the larger of the share of pins sewn home and half the share of pi
 - **Daily reminder**: opt in for one push a day.
 - **Live presence**: see how many people are unwinding right now.
 
-## Moderators
+## Moderators and judges
 
 - Menu item **Post today's knot** (subreddit menu) makes sure today's post exists. The scheduler normally does this at 00:00 UTC.
-- In the game: **Moderator tools** open the review queue (play-test, edit words, approve or reject) and the list of approved knot makers.
+- In the game: **Moderator tools** open the review queue (play-test, edit words, approve or reject), the list of approved knot makers, and the **Judges** tab.
+- **Knot library**: 157 drawings on eight shelves (animals, sea, food, home, outdoors, travel, things, sewing box). Players get one ranked knot a day, walking through the library in order. Moderators, and judges who enter the pass code, can play any drawing at any time as an unranked practice round (no leaderboard, no streak). Played drawings are ticked on that device.
+- **Judges' pass**: a moderator sets a code in Moderator tools > Judges. A judge opens Settings, types the code under "Judging the hackathon?", and the library opens for their account. Wrong codes are limited to 8 an hour. The library answers are only ever sent to moderators and pass holders.
 
 ## Development
 
@@ -55,11 +61,12 @@ npm run dev:ui      # client only, against the local mock: http://127.0.0.1:5173
 npm run login       # devvit login
 npm run dev         # devvit playtest on your test subreddit
 npm run test:types  # TypeScript project build
+npm run test:unit   # every drawing passes the maker rules and scrambles fairly
 npm run lint
 npm run deploy      # types, lint, devvit upload
 ```
 
-Preview URL switches (mock only): `?knot=1..11`, `?reset=1`, `?tutorial=1|0`, `?guest=1`, `?maker=0`, `?mod=0`, `?flair=1`.
+Preview URL switches (mock only): `?knot=1..11`, `?reset=1`, `?tutorial=1|0`, `?guest=1`, `?maker=0`, `?mod=0`, `?flair=1`, `?room=oak` (any room id from `src/client/theme/rooms.ts`), `?library=open`, `?library=0` (no library; the preview pass code is `JUDGE-2026`), `?lib=N` (play library drawing N).
 
 ### Layout
 
@@ -67,7 +74,7 @@ Preview URL switches (mock only): `?knot=1..11`, `?reset=1`, `?tutorial=1|0`, `?
 |---|---|
 | `src/client` | React client: board renderer, game engine, audio, screens |
 | `src/server` | Hono server on Devvit: API routes, scheduler jobs, Redis storage |
-| `src/shared` | Shared by both: API types, geometry, seed knots, scrambler, knot maker rules |
+| `src/shared` | Shared by both: API types, geometry, seed knots, the drawing library, scrambler, knot maker rules |
 | `devvit.json` | Devvit config: entrypoints, permissions, scheduler, menu, triggers |
 
 ### Server data (Redis)
@@ -83,6 +90,7 @@ Preview URL switches (mock only): `?knot=1..11`, `?reset=1`, `?tutorial=1|0`, `?
 | `wrong:{knotId}`, `wrongvotes:{knotId}` | Wrong-guess wall |
 | `user:{name}`, `friends:{name}`, `members`, `makers` | Players, friends, joined members, approved makers |
 | `pending`, `pending:{id}`, `community:top`, `community:new` | Knot maker queue and community knots |
+| `judge:code`, `judges`, `judgetries:{name}` | Judges' pass code, pass holders, wrong tries this hour |
 
 ## Credits
 

@@ -206,3 +206,19 @@ export const UpvoteIcon = ({ size = 20, filled = false }: Ic & { filled?: boolea
     <path d="M12 4.5 4.5 12.5H9v7h6v-7h4.5Z" fill={filled ? 'currentColor' : 'none'} />
   </Line>
 );
+
+/** A pin head with a cross stitch: pins sewn home. */
+export const PinIcon = ({ size = 20 }: Ic) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+    <circle cx="12" cy="12" r="6.5" />
+    <path d="M8.6 8.6 L15.4 15.4 M15.4 8.6 L8.6 15.4" strokeWidth="1.8" />
+  </svg>
+);
+
+/** Shelves of books: the knot library. */
+export const LibraryIcon = ({ size = 22 }: Ic) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M5 4 v16 M9 4 v16 M13.5 5.5 l4 14" />
+    <path d="M3 20 h18" />
+  </svg>
+);

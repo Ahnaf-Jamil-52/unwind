@@ -4,7 +4,7 @@ Owner: Ashfaq (demo video, Devpost submission, final checks). Written by Ahnaf, 
 
 **Deadline: Wed 9 Dec 2026, 02:00 UTC** (Tue 8 Dec 6:00 pm PT, Wed 9 Dec 08:00 Bangladesh). Aim to submit by **01:00 UTC** (07:00 Bangladesh) for an hour of buffer.
 
-**Status: the game is complete and live.** Version 0.0.12 runs on r/Unwindit. Every feature below works on Reddit, on phones and on desktop. PR #14 (the full game) is merged into `main`. The last addition, a live score under the pin counter, is in its own PR (`m1/live-score` into `main`) for Shawki to merge; it is already live. 23 automated tests cover the server end to end, every drawing and the scoring. Nothing in the code needs to change for the submission. Your job is the video, the Devpost form and the final checks.
+**Status: the game is complete and live.** Version 0.0.12 runs on r/Unwindit. Every feature below works on Reddit, on phones and on desktop. PR #14 (the full game) is merged into `main`. The last addition, a live score under the pin counter, is in PR #15 (`m1/live-score` into `main`) for Shawki to merge; it is already live. 23 automated tests cover the server end to end, every drawing and the scoring. Nothing in the code needs to change for the submission. Your job is the video, the Devpost form and the final checks.
 
 ---
 

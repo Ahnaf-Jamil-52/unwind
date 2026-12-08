@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChallengeData, InitResponse, SolveResponse } from '../../shared/api';
+import { GUESSES, guessPoints } from '../../shared/scoring';
 import { byName, formatDate, pct, withArticle } from './format';
 import { Mascot, type MascotMood } from './Mascot';
 import { audio } from '../audio/engine';
@@ -136,7 +137,7 @@ export const GuessSheet = ({ hearts, progress, ranked, busy, onSubmit, onClose }
     const t = setTimeout(() => inputRef.current?.focus(), 120);
     return () => clearTimeout(t);
   }, []);
-  const potential = Math.round(600 * Math.pow(1 - progress, 1.2));
+  const potential = guessPoints(progress, GUESSES - hearts);
   const submit = () => {
     const v = text.trim();
     if (v && !busy) onSubmit(v);

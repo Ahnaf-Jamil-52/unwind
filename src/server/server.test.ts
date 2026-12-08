@@ -14,6 +14,7 @@ import { scheduler } from './routes/scheduler';
 import { triggers } from './routes/triggers';
 import { loadKnot, type StoredKnot } from './core/knots';
 import { finishedOnClock } from './core/play';
+import { guessPoints, parFor } from '../shared/scoring';
 import type { ArchiveResponse, InitResponse, LeaderboardResponse, SolveResponse, StartResponse, WallResponse } from '../shared/api';
 
 type Fake = {
@@ -88,6 +89,7 @@ const playRound = async (opts: { guessAt: number; wrong?: string }) => {
     activeMs: 3000,
   });
   assert.equal(solve.status, 200, JSON.stringify(solve.json));
+  assert.equal(solve.json.score?.guess, right.json.points, 'the points shown for the guess are the points scored');
   return solve.json;
 };
 
@@ -130,7 +132,10 @@ void test('a ranked round: hearts, early guess points, in-time bonus, one score 
   const res = await playRound({ guessAt: 0.4, wrong: 'potato' });
   assert.ok(res.score, 'ranked score');
   assert.ok(res.score.guess > 200, `early guess pays (${res.score.guess})`);
-  assert.equal(res.score.untangle, 250, 'in time');
+  assert.equal(res.score.guess, guessPoints(res.score.calledAtP ?? 1, 1), 'the wrong guess took a quarter off');
+  // 3 s on the clock: 150 for beating it plus nearly all of the 100 for time left.
+  assert.equal(res.score.untangle, 150 + Math.round(100 * (1 - 3000 / (knot.songSeconds * 1000))), 'in time');
+  assert.equal(res.score.parMoves, parFor(knot), 'par comes from the drawing');
   assert.equal(res.reveal.answer, knot.answer);
   assert.equal(res.streak, 1);
   // A second ranked start must not give a second score.

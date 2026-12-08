@@ -21,6 +21,7 @@ import type {
 import { countCrossings, LOCK, type Pt } from '../../shared/geometry';
 import { mulberry32, scrambleKnot, simplify, songSecondsFor } from '../../shared/scramble';
 import { acceptPolish, suggestWords, tidyDrawing } from '../../shared/maker';
+import { GUESSES, guessPoints, inTimePoints, parFor, parPoints } from '../../shared/scoring';
 import { SEED_KNOTS, type SeedKnot } from '../content/knots';
 
 export { scrambleKnot };
@@ -180,7 +181,7 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
   const nextKnot = SEED_KNOTS[(index + 1) % SEED_KNOTS.length]!;
   const scrambled = scrambleKnot(knot, knot.seed, override?.id === 'k_tutorial' ? [3, 6] : undefined);
   const startCrossings = countCrossings(scrambled, knot.edges);
-  const par = Math.max(6, Math.round(knot.home.length * 0.75));
+  const par = parFor(knot);
   const STORE_KEY = `${STORE_KEY_BASE}-${knot.id}`;
   const mockCard = async (): Promise<string> => {
     const { resultCard } = await import('../../shared/resultCard');
@@ -373,7 +374,7 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
       });
       if (hit) {
         calledAtP = p;
-        const points = mode === 'ranked' ? Math.round(600 * Math.pow(1 - p, 1.2)) : 0;
+        const points = mode === 'ranked' ? guessPoints(p, GUESSES - hearts) : 0;
         return delay({ result: 'correct', p, points, heartsLeft: hearts, answer: knot.answer });
       }
       if (knot.close.includes(g)) return delay({ result: 'close', p, points: 0, heartsLeft: hearts });
@@ -388,10 +389,10 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
       if (mode === 'calm') {
         return delay({ score: null, reveal, rank: null, percentile: null, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: 1205, streak: 5, newFlair: null, topWrongGuess: topWrong(), crowdHeat: heatFor() });
       }
-      const guess = calledAtP === null ? 0 : Math.round(600 * Math.pow(1 - calledAtP, 1.2));
-      const untangle = req.finishedInTime ? 250 : 0;
-      const diff = par - req.moves;
-      const parPts = Math.max(0, Math.min(100, 50 + (diff > 0 ? diff * 15 : diff * 10)));
+      // Same rules as the server (src/shared/scoring.ts).
+      const guess = calledAtP === null ? 0 : guessPoints(calledAtP, GUESSES - hearts);
+      const untangle = inTimePoints(Boolean(req.finishedInTime), typeof req.activeMs === 'number' ? req.activeMs : knot.songSeconds * 1000, knot.songSeconds);
+      const parPts = parPoints(req.moves, par);
       const onBeat = req.releaseBeatOffsetMs !== null && Math.abs(req.releaseBeatOffsetMs) <= 120 ? 50 : 0;
       const score: ScoreBreakdown = {
         guess,

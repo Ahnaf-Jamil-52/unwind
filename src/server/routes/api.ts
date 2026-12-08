@@ -83,6 +83,7 @@ import {
 import {
   crowdGuess,
   crowdHeat,
+  clockUsedMs,
   finishedOnClock,
   getAttempt,
   guessPoints,
@@ -98,6 +99,7 @@ import {
   recordSolver,
   saveSession,
   scoreRound,
+  wrongGuesses,
   setAttempt,
   sewnPins,
   solverCount,
@@ -371,7 +373,7 @@ api.post('/guess', async (c) => {
     return c.json<GuessResponse>({
       result: 'correct',
       p,
-      points: ranked ? guessPoints(p) : 0,
+      points: ranked ? guessPoints(p, wrongGuesses(s)) : 0,
       heartsLeft: s.hearts,
       answer: knot.answer,
     });
@@ -428,18 +430,19 @@ api.post('/attempt/solve', async (c) => {
       att.token === s.token &&
       !att.solved
     ) {
-      const inTime = finishedOnClock({
+      const clock = {
         claimed: Boolean(req.finishedInTime),
         activeMs: req.activeMs,
         wallMs: Date.now() - s.startedAt,
         moves,
         songSeconds: knot.songSeconds,
-      });
+      };
+      const inTime = finishedOnClock(clock);
       const beat =
         typeof req.releaseBeatOffsetMs === 'number'
           ? req.releaseBeatOffsetMs
           : null;
-      score = scoreRound(knot, s, moves, inTime, beat);
+      score = scoreRound(knot, s, moves, inTime, beat, clockUsedMs(clock));
       await setAttempt(knot.id, user, {
         token: s.token,
         mode: 'ranked',

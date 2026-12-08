@@ -9,6 +9,7 @@ import type {
   WallResponse,
 } from '../../shared/api';
 import { LOCK, type Pt } from '../../shared/geometry';
+import { GUESSES, guessPoints, inTimePoints, parFor, parPoints } from '../../shared/scoring';
 import type { StoredKnot } from './knots';
 import { clamp, parseJson, randomId, round2 } from './util';
 
@@ -44,7 +45,7 @@ export const P = {
 } as const;
 
 const SESSION_TTL_MS = 3 * 86_400_000;
-export const HEARTS = 3;
+export const HEARTS = GUESSES;
 const HEAT_SIZE = 24;
 const HEAT_FRAMES = 6;
 
@@ -194,8 +195,10 @@ export const isSolved = (knot: StoredKnot, layout: Pt[]) =>
 
 // ---------- Scoring (plan.md 4.6) ----------
 
-export const guessPoints = (p: number) =>
-  Math.round(600 * Math.pow(1 - clamp(p, 0, 1), 1.2));
+export { guessPoints };
+
+/** Wrong guesses so far in this round (each one lowers the guess points). */
+export const wrongGuesses = (s: Pick<Session, 'hearts'>) => Math.max(0, HEARTS - s.hearts);
 
 const golfOf = (moves: number, par: number): GolfLabel => {
   const d = moves - par;
@@ -207,39 +210,42 @@ const golfOf = (moves: number, par: number): GolfLabel => {
 };
 
 /**
- * Was the round finished on the clock? The clock starts at the first touch and pauses while menus are
- * open, so the client reports its time on the clock (activeMs). The server trusts it only when it
- * fits: no longer than the wall clock since Start, and at least 2.5 s and a quarter second per move.
- * Otherwise the wall clock decides. A small slack covers network latency.
+ * Time used on the clock, in ms. The clock starts at the first touch and pauses while menus are open,
+ * so the client reports its time on the clock (activeMs). The server trusts it only when it fits: no
+ * longer than the wall clock since Start, and at least 2.5 s and a quarter second per move.
+ * Otherwise the wall clock decides.
  */
+export const clockUsedMs = (o: { activeMs: unknown; wallMs: number; moves: number }): number => {
+  const active = typeof o.activeMs === 'number' ? o.activeMs : NaN;
+  const plausible =
+    Number.isFinite(active) &&
+    active <= o.wallMs + 1500 &&
+    active >= Math.max(2500, o.moves * 250);
+  return plausible ? active : o.wallMs;
+};
+
+/** Was the round finished on the clock? A small slack covers network latency. */
 export const finishedOnClock = (o: {
   claimed: boolean;
   activeMs: unknown;
   wallMs: number;
   moves: number;
   songSeconds: number;
-}): boolean => {
-  if (!o.claimed) return false;
-  const limitMs = (o.songSeconds + 3) * 1000;
-  const active = typeof o.activeMs === 'number' ? o.activeMs : NaN;
-  const plausible =
-    Number.isFinite(active) &&
-    active <= o.wallMs + 1500 &&
-    active >= Math.max(2500, o.moves * 250);
-  return plausible ? active <= limitMs : o.wallMs <= limitMs;
-};
+}): boolean => o.claimed && clockUsedMs(o) <= (o.songSeconds + 3) * 1000;
 
+/** The rules live in src/shared/scoring.ts. Par is worked out from the drawing, not read from storage. */
 export const scoreRound = (
   knot: StoredKnot,
   s: Session,
   moves: number,
   inTime: boolean,
-  beatOffsetMs: number | null
+  beatOffsetMs: number | null,
+  usedMs: number
 ): ScoreBreakdown => {
-  const guess = s.calledAtP === null ? 0 : guessPoints(s.calledAtP);
-  const untangle = inTime ? 250 : 0;
-  const diff = knot.par - moves;
-  const par = clamp(50 + (diff > 0 ? diff * 15 : diff * 10), 0, 100);
+  const parMoves = parFor(knot);
+  const guess = s.calledAtP === null ? 0 : guessPoints(s.calledAtP, wrongGuesses(s));
+  const untangle = inTimePoints(inTime, usedMs, knot.songSeconds);
+  const par = parPoints(moves, parMoves);
   const onBeat =
     inTime && beatOffsetMs !== null && Math.abs(beatOffsetMs) <= 120 ? 50 : 0;
   return {
@@ -249,8 +255,8 @@ export const scoreRound = (
     onBeat,
     total: guess + untangle + par + onBeat,
     moves,
-    parMoves: knot.par,
-    golf: golfOf(moves, knot.par),
+    parMoves,
+    golf: golfOf(moves, parMoves),
     calledAtP: s.calledAtP,
     perfectCadence: onBeat > 0,
   };

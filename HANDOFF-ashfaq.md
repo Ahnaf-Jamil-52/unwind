@@ -58,7 +58,8 @@ Roles: A is a moderator (one teammate's own account), B is a different teammate 
 - [ ] Share sheet: Challenge a friend and Share result open Reddit's share sheet (phone: native share, desktop: copied link); Post as a comment adds a comment under your name
 - [ ] Your sky: no flicker on phone or desktop
 - [ ] Ranked round: warmth on first grab (anywhere on the board), pin lifts above the finger on phones, pins lock when dropped close, gold hint after 3 misses, cascades, top counter shows pins sewn (e.g. 3/10), solve when all pins are home
-- [ ] Guess: wrong costs a heart, a near miss is free once, correct shows "Called it at X%" with points; 3 wrong locks guessing but solving still works
+- [ ] Guess: wrong costs a heart and lowers "Worth up to" by a quarter, a near miss is free once, correct shows "Called it at X%" with points; 3 wrong locks guessing but solving still works
+- [ ] Details tab: Moves shows par as the fewest possible moves plus 2; a quick finish scores more In time than a last second one
 - [ ] Let the song run out, then finish: in-time points are 0
 - [ ] Result card: Score, Details (histogram), Crowd (heat replay, top wrong guess)
 - [ ] Leave mid-round, reopen the post, Start: resumes with the same hearts

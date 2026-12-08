@@ -6,6 +6,7 @@ import { countCrossings, type Pt } from '../../shared/geometry';
 import { BRAND_KNOT_PALETTE, SEED_KNOTS, type SeedKnot } from '../../shared/knots';
 import type { BuiltKnot } from '../../shared/maker';
 import { scrambleKnot, simplify, songSecondsFor } from '../../shared/scramble';
+import { parFor } from '../../shared/scoring';
 import { addDays, dayIndex, parseJson, randomId, todayUtc } from './util';
 
 /** The daily queue: the hand-made seed knots, one picture per day, in order. */
@@ -46,8 +47,7 @@ export const K = {
   featured: 'community:featured',
 } as const;
 
-export const parFor = (knot: Pick<SeedKnot, 'home'>) =>
-  Math.max(6, Math.round(knot.home.length * 0.75));
+export { parFor };
 
 export const loadKnot = async (id: string): Promise<StoredKnot | null> =>
   parseJson<StoredKnot>(await redis.get(K.knot(id)));
@@ -267,7 +267,8 @@ export const toPublic = (k: StoredKnot): PublicKnot => ({
   anchors: k.anchors,
   edgeKinds: k.edgeKinds,
   startCrossings: k.startCrossings,
-  par: k.par,
+  // Worked out from the drawing, so knots stored under the old rule get the fixed par too.
+  par: parFor(k),
   seed: k.seed,
   bpm: k.bpm,
   songSeconds: k.songSeconds,

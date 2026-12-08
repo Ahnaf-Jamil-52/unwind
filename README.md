@@ -12,8 +12,8 @@ Built with Devvit Web for Reddit's Game of the Day Hackathon 2026.
 2. Every pin has one true home. Pick one up: the halo pulses faster and warmer, anywhere on the board, and the note slides into tune as you get close. On phones the pin lifts above your finger so you can see it.
 3. Drop a pin near its home and it is sewn in place. A pin whose neighbours are all sewn glides home by itself. Miss three times and a gold hint shows where one pin belongs. The counter at the top shows pins sewn.
 4. When every pin around a closed part of the picture is sewn (a cat's ear, a sail), that part fills with satin. The picture paints itself as you go, so you can read it long before the end.
-5. Know what the picture is? Tap **Guess**. The earlier you call it, the more points (up to 600). You have three hearts; a near miss is free once.
-6. Finish before the clock runs out for the in-time bonus, beat par for move points, and release the last pin on the beat for a perfect cadence. The clock is 45 seconds plus 5 per pin (75 to 140 s). It starts at your first touch, not at Start, and pauses while the guess box or settings are open or the app is in the background.
+5. Know what the picture is? Tap **Guess**. The earlier you call it, the more points (up to 600). You have three hearts, and each wrong guess takes a quarter off your guess points; a near miss is free once.
+6. Finish before the clock runs out for the in-time bonus, beat par for move points, and release the last pin on the beat for a perfect cadence. The clock is 45 seconds plus 5 per pin (70 to 140 s). It starts at your first touch, not at Start, and pauses while the guess box or settings are open or the app is in the background.
 7. The finished embroidery comes alive. Your result card shows your score, how the crowd guessed, a heat replay of where everyone dragged, and the funniest wrong guesses.
 
 One ranked attempt per day. Play again untimed as often as you like. Logged-out visitors can play untimed; nothing is saved.
@@ -22,9 +22,9 @@ One ranked attempt per day. Play again untimed as often as you like. Logged-out 
 
 | Part | Rule | Max |
 |---|---|---|
-| Guess | `600 x (1 - p)^1.2`, where p is your progress when you call it | 600 |
-| In time | Solved before the clock runs out (time on the clock, pauses excluded) | 250 |
-| Moves | 50 at par, +15 per move under, -10 per move over | 100 |
+| Guess | `600 x (1 - p)^1.2`, where p is your progress when you call it, less 25% per wrong guess before it | 600 |
+| In time | 150 for solving before the clock runs out, plus up to 100 for the share of the clock left (time on the clock, pauses excluded) | 250 |
+| Moves | 50 at par, +25 per move under, -10 per move over. Par is the fewest moves that can solve the drawing plus 2, so a perfect round is an eagle worth 100 | 100 |
 | On the beat | Last pin released within 120 ms of a beat | 50 |
 
 Progress p is the larger of the share of pins sewn home and half the share of pin homes you have peeked, so reading every home early never pays.

@@ -152,9 +152,9 @@ Why: the silhouette gave the picture away too early, and a knot could be untangl
 ### 4.6 Scoring (ranked only, max 1000)
 | Part | Formula | Max |
 |---|---|---|
-| Guess | Correct guess at progress p: `round(600 * (1 - p) ^ 1.2)`. Guess at p = 1 (after solving) gives 0 points but still records "named it". | 600 |
-| Untangle | 250 if solved before the song ends, else 0 (you can still finish to see the reveal) | 250 |
-| Par | Moves vs par: +15 per move under par, -10 per move over par, clamped to 0..100 with 50 at exactly par | 100 |
+| Guess | Correct guess at progress p: `round(600 * (1 - p) ^ 1.2 * (1 - 0.25 * wrong guesses))`. Guess at p = 1 (after solving) gives 0 points but still records "named it". | 600 |
+| Untangle | 150 if solved before the song ends plus up to 100 for the share of the clock left, else 0 (you can still finish to see the reveal) | 250 |
+| Par | Moves vs par: +25 per move under par, -10 per move over par, clamped to 0..100 with 50 at exactly par | 100 |
 | On-beat finish | Final move released within 120 ms of a beat of the song | 50 |
 
 - Hearts: 3 per ranked attempt. Each wrong guess costs one. At 0 hearts, guessing locks, but you can still solve.
@@ -170,7 +170,7 @@ Why: the silhouette gave the picture away too early, and a knot could be untangl
 - Wrong guesses are stored (normalised, profanity-filtered) for the wrong-guess wall.
 
 ### 4.8 Par
-- Par is fixed before the knot goes live. It comes from an offline greedy solver: repeatedly move the dot whose relocation home removes the most crossings, count moves until solved. Par = solver moves rounded up, plus 1 for fairness.
+- Par is the fewest moves that can solve the drawing plus 2 (src/shared/scoring.ts). Every pin the player moves needs one drag, except end pins that glide home once their neighbour is sewn. So a perfect round is an eagle, one extra drag a birdie, two extra par. Worked out from the drawing at scoring time, so knots stored earlier use it too. (Revised 2026-12-08: par had been 75% of the pins, below a perfect round on 9 of the 11 drawings.)
 - Ashfaq tunes par from playtests (section 13).
 
 ### 4.9 Difficulty calibration
@@ -856,6 +856,7 @@ Enable flair milestones (default on), enable wrong-guess wall (default on), dail
 | 2026-12-07 | Knot library, judges' pass and practice rounds removed: judges play exactly what players see. r/UnwindGame is scrapped | Ahnaf: no judges' code, no extra library view; keep the original |
 | 2026-12-07 | r/UnwindGame banned (Reddit rule 2). Moved to r/Unwindit. Seed drawings credited to Unwind instead of made-up usernames; app comments never mention users; reminders skip players who already solved; test plan forbids multiple accounts per person | Likely causes: one tester using several accounts to join, comment and vote in a new subreddit (our own checklist asked for it), and drawings credited to usernames that may belong to real people |
 | 2026-12-07 | Share as a picture: a 1080 px result card drawn on the server (no client uploads), posted with the comment or opened on i.redd.it to save. Leaderboard: Everyone and Friends (Reddit does not tell apps who is subscribed, so the Community tab was unreliable), 50 rows, empty states | Ahnaf: share as an image, a leaderboard that works nicely |
+| 2026-12-08 | Scoring tuned without UI changes: par is the fewest possible moves plus 2 (it was below a perfect round on 9 of 11 drawings); each wrong guess takes 25% off the guess points; in time is 150 plus up to 100 for clock left. Max stays 1000 | Ahnaf: fix par, slight scoring changes, no UI changes |
 | 2026-12-07 | Rooms and the 146 extra library drawings removed: back to the one blue look and the 11 hand-made drawings. Gameplay changes stay (local tangles, shape fills, clock, touch lift, judges' library, Reddit sharing) | Ahnaf: keep the original bluish UI with no colour changes, and only the original drawings |
 | 2026-12-07 | Closed parts of the drawing fill with satin as soon as all their pins are sewn (regions sent as pin ids only). Local tangles: each pin starts 0.17 to 0.33 from home instead of on a shared ring. Clock 45 s + 5 s per pin, from the first touch, paused in menus; the server accepts the client's clock time only within the wall clock and the moves | Ahnaf: every tangle looked the same, guessing early was not humanly possible, pins travelled too far, one timer for every size |
 | 2026-12-07 | Two-tone logo: brand blue, or reversed cream where blue misses 3:1 on the room backdrop; oak and cork deepened so one of the two always passes | Ahnaf: the logo lost contrast on some rooms |

@@ -1311,6 +1311,7 @@ p, h1, h2 { margin: 0; }
 /* ---------- Overlays ---------- */
 .living-patch { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
 .loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--on-bg); }
+.loading-failed { display: grid; justify-items: center; gap: 14px; padding: 24px; text-align: center; font-weight: 700; }
 .spool { animation: spin 1.4s linear infinite; }
 
 /* ---------- Motion ---------- */

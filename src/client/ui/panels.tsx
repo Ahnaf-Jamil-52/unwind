@@ -56,6 +56,8 @@ export const StartCard = ({ init, onStart, busy, leaving = false, challenge, pla
   const { knot, attempt, user } = init;
   const guest = !user.username;
   const done = attempt?.solved && attempt.mode === 'ranked';
+  // The answer was shown in an untimed round: this knot is no longer ranked for this player.
+  const seenUntimed = !done && Boolean(attempt?.seen || (attempt?.mode === 'calm' && attempt.solved));
   return (
     <div className={`surface start-card ${leaving ? 'is-leaving' : ''}`} role="region" aria-labelledby="start-title">
       {challenge && (
@@ -93,6 +95,13 @@ export const StartCard = ({ init, onStart, busy, leaving = false, challenge, pla
       ) : done && attempt?.score ? (
         <>
           <p className="body">You scored {attempt.score.total} {init.isToday ? 'today' : 'on this knot'}.</p>
+          <button className="btn is-primary is-wide" disabled={busy} onClick={() => onStart('calm')}>
+            Play again, untimed
+          </button>
+        </>
+      ) : seenUntimed ? (
+        <>
+          <p className="body">You have seen this picture in an untimed round, so it is not ranked for you. Play it again any time.</p>
           <button className="btn is-primary is-wide" disabled={busy} onClick={() => onStart('calm')}>
             Play again, untimed
           </button>
@@ -355,7 +364,7 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
                 : `u/${challenge.from} wins by ${challenge.score - score.total}. Rematch tomorrow?`}
             </p>
           ) : (
-            solve.percentile !== null && <p className="body is-muted">Better than {pct(solve.percentile)} of today's players.</p>
+            solve.percentile !== null && solve.percentile > 0 && <p className="body is-muted">Better than {pct(solve.percentile)} of today's players.</p>
           )}
           {solve.newFlair && <p className="flair">New flair: {solve.newFlair}</p>}
         </section>
@@ -380,12 +389,16 @@ export const ResultCard = ({ init, solve, onShare, onCalm, onBoard, shared, chal
                 <dd>{score.onBeat}</dd>
               </div>
             </dl>
-            {solve.guessHistogram.length === 10 && <CrowdChart hist={solve.guessHistogram} you={score.calledAtP} avg={solve.crowdAvgGuessP} />}
+            {/* Only once someone has called it: an empty chart says nothing. */}
+            {solve.guessHistogram.length === 10 && solve.guessHistogram.some((h) => h > 0) && <CrowdChart hist={solve.guessHistogram} you={score.calledAtP} avg={solve.crowdAvgGuessP} />}
           </section>
         )}
         <section className={`result-page ${page === pages.length - 1 ? 'is-on' : ''}`} aria-label="Crowd" aria-hidden={page !== pages.length - 1}>
           <p className="page-title">Today's crowd</p>
           {solve.crowdHeat && page === pages.length - 1 && <CrowdReplay heat={solve.crowdHeat} px={108} />}
+          {!solve.crowdHeat && !solve.topWrongGuess && (
+            <p className="body is-muted">You are among the first to unwind this knot. The crowd fills in here as more people play.</p>
+          )}
           {solve.topWrongGuess && (
             <button className="wall-teaser" onClick={onWall}>
               <span className="wall-teaser-text">

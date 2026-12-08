@@ -27,6 +27,8 @@ export type Session = {
   solved: boolean;
   lastLayout: Pt[] | null;
   lastBatchAt: number;
+  /** Server time of the first move (about the first touch, when the clock starts). 0 before it. */
+  firstBatchAt?: number;
 };
 
 export const P = {
@@ -90,6 +92,8 @@ export type AttemptRecord = {
   mode: 'ranked' | 'calm';
   solved: boolean;
   score: ScoreBreakdown | null;
+  /** The answer was shown in an untimed round (read only here: set with markSeen). */
+  seen?: boolean;
 };
 
 export const getAttempt = async (
@@ -103,8 +107,21 @@ export const getAttempt = async (
     mode: h.mode === 'ranked' ? 'ranked' : 'calm',
     solved: h.solved === '1',
     score: parseJson<ScoreBreakdown>(h.score),
+    seen: h.seen === '1',
   };
 };
+
+/**
+ * The player saw the answer in an untimed round (a correct guess or a finish). From then on the
+ * knot cannot be played ranked by them, so practice never turns into a head start.
+ */
+export const markSeen = async (knotId: string, user: string) => {
+  if (await getAttempt(knotId, user)) await redis.hSet(P.attempt(knotId, user), { seen: '1' });
+};
+
+/** Time a ranked round has had on the clock, as the server saw it (first to last move), for resuming. */
+export const clockSoFar = (s: Session, songSeconds: number) =>
+  s.firstBatchAt ? Math.max(0, Math.min(songSeconds * 1000, s.lastBatchAt - s.firstBatchAt)) : 0;
 
 export const setAttempt = async (
   knotId: string,
@@ -120,7 +137,7 @@ export const setAttempt = async (
 };
 
 export const summary = (a: AttemptRecord | null): AttemptSummary | null =>
-  a ? { mode: a.mode, solved: a.solved, score: a.score } : null;
+  a ? { mode: a.mode, solved: a.solved, score: a.score, seen: Boolean(a.seen) } : null;
 
 // ---------- Sewing and progress (plan.md 4.5c) ----------
 

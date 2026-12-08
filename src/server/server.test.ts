@@ -160,6 +160,48 @@ void test('the clock: paused time is trusted only when it fits the wall clock an
   assert.equal(finishedOnClock({ ...base, claimed: false, activeMs: 10_000, wallMs: 10_000 }), false);
 });
 
+void test('an untimed round that shows the answer closes the ranked round for that knot', async () => {
+  const layout = knot.scrambled.map((p) => ({ ...p }));
+  // frank plays untimed first and names it: ranked is closed for him on this knot.
+  F.as('frank');
+  const calm = await post<StartResponse>('/api/attempt/start', { knotId: knot.id, mode: 'calm' });
+  assert.equal(calm.json.mode, 'calm');
+  const g = await post<{ result: string }>('/api/guess', { startToken: calm.json.startToken, text: knot.answer, layout });
+  assert.equal(g.json.result, 'correct');
+  const ranked = await post<StartResponse>('/api/attempt/start', { knotId: knot.id, mode: 'ranked' });
+  assert.equal(ranked.json.mode, 'calm', 'no ranked round after seeing the answer');
+  const init = await get<InitResponse>('/api/init');
+  assert.equal(init.json.attempt?.seen, true, 'the start card knows');
+  // gina only looked at the tangle untimed, without naming it: her ranked round is still open.
+  F.as('gina');
+  await post<StartResponse>('/api/attempt/start', { knotId: knot.id, mode: 'calm' });
+  const hers = await post<StartResponse>('/api/attempt/start', { knotId: knot.id, mode: 'ranked' });
+  assert.equal(hers.json.mode, 'ranked');
+});
+
+void test('coming back to a ranked round keeps its hearts, its guess and its clock', async () => {
+  F.as('hank');
+  const first = await post<StartResponse>('/api/attempt/start', { knotId: knot.id, mode: 'ranked' });
+  const token = first.json.startToken;
+  const free = knot.home.map((_, i) => i).filter((i) => !knot.anchors.includes(i));
+  const layout = knot.scrambled.map((p) => ({ ...p }));
+  await post('/api/guess', { startToken: token, text: 'potato', layout });
+  layout[free[0]!] = { ...knot.home[free[0]!]! };
+  await post('/api/attempt/move-batch', { startToken: token, layout, movesSoFar: 1 });
+  await new Promise((r) => setTimeout(r, 400));
+  layout[free[1]!] = { ...knot.home[free[1]!]! };
+  await post('/api/attempt/move-batch', { startToken: token, layout, movesSoFar: 2 });
+  const right = await post<{ result: string }>('/api/guess', { startToken: token, text: knot.answer, layout });
+  assert.equal(right.json.result, 'correct');
+  // The post is reopened: the same round comes back as it was.
+  const again = await post<StartResponse>('/api/attempt/start', { knotId: knot.id, mode: 'ranked' });
+  assert.equal(again.json.startToken, token, 'same round');
+  assert.equal(again.json.mode, 'ranked');
+  assert.equal(again.json.hearts, 2, 'the wrong guess still counts');
+  assert.ok(again.json.calledAtP !== null && again.json.calledAtP !== undefined, 'the call is remembered');
+  assert.ok((again.json.clockMs ?? 0) >= 350, `the clock carries on (${again.json.clockMs} ms)`);
+});
+
 void test('leaderboards: everyone, friends after a challenge, all time', async () => {
   F.as('bob');
   const everyone = await get<LeaderboardResponse>(`/api/leaderboard/${knot.id}?scope=everyone&period=today`);
@@ -287,6 +329,19 @@ void test('makers and moderators: a drawing goes from the maker to a community p
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
   assert.equal(F.posts.length, postsBefore + 1, 'community post created');
   assert.ok(F.messages.some((m) => m.to === 'erin'), 'maker told');
+  assert.ok(!F.posts.at(-1)!.title.includes('u/'), 'the community post names the maker without pinging');
+  // Two moderators approving the same drawing at the same moment publish it once.
+  F.as('erin');
+  const second = await post<{ id: string }>('/api/maker/submit', { draft: { ...draft, answer: 'cottage test' }, selfSolveMoves: 10 });
+  assert.equal(second.status, 200);
+  F.as('mod_alice');
+  const before = F.posts.length;
+  const both = await Promise.all([
+    post('/api/mod/decide', { id: second.json.id, action: 'approve' }),
+    post('/api/mod/decide', { id: second.json.id, action: 'approve' }),
+  ]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(F.posts.length, before + 1, 'one post, not two');
   const community = await get<{ knots: { knotId: string }[] }>('/api/community?sort=new');
   assert.ok(community.json.knots.some((k) => k.knotId === ok.json.knotId), 'listed in Community');
   const stats = await post('/internal/scheduler/refresh-stats');

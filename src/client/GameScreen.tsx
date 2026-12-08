@@ -104,6 +104,15 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
    */
   const clock = useRef<{ started: number | null; pausedSince: number | null; pausedTotal: number }>({ started: null, pausedSince: null, pausedTotal: 0 });
   const songPending = useRef(false);
+  /** Time already on the clock when a ranked round is resumed after a reload. */
+  const resumedMs = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [clockOn, setClockOn] = useState(false);
   const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
   const phaseRef = useRef<Phase>('intro');
@@ -178,9 +187,11 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
   const beginClock = useCallback(() => {
     if (!songPending.current) return;
     songPending.current = false;
-    clock.current = { started: performance.now(), pausedSince: null, pausedTotal: 0 };
+    // A resumed round carries on from the time it already had.
+    const already = Math.min(resumedMs.current, knot.songSeconds * 1000);
+    clock.current = { started: performance.now() - already, pausedSince: null, pausedTotal: 0 };
     setClockOn(true);
-    audio.startSong(knot.seed, knot.bpm, knot.songSeconds, endSong);
+    audio.startSong(knot.seed, knot.bpm, Math.max(1, knot.songSeconds - already / 1000), endSong);
   }, [knot.seed, knot.bpm, knot.songSeconds, endSong]);
 
   // The app going to the background pauses the clock too.
@@ -221,16 +232,33 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
     setGuessOpen(false);
     const beat = audio.beatOffsetMs();
     audio.stopSong();
+    // The round is measured once, here, so retrying a lost connection never changes the score.
+    const req = {
+      startToken: tokenRef.current,
+      layout: game.layout(),
+      moveLog: game.moveLog,
+      moves: game.moves,
+      finishedInTime: modeRef.current === 'ranked' && !songOverRef.current,
+      releaseBeatOffsetMs: modeRef.current === 'ranked' && !songOverRef.current ? beat : null,
+      activeMs: Math.round(clockMs()),
+    };
+    // Every pin is sewn, so there is no move left to try again with: keep retrying until it is saved.
+    let res: SolveResponse | null = null;
+    for (let tries = 0; !res; tries++) {
+      try {
+        res = await api.solve(req);
+      } catch {
+        if (!mounted.current) return;
+        if (tries >= 7) {
+          say('Could not save this round. Close and reopen the post to try again.', 'bad');
+          return;
+        }
+        say(tries === 0 ? 'Saving your round. Checking the connection.' : 'Still trying to reach Reddit.', 'bad');
+        await new Promise((r) => setTimeout(r, Math.min(8000, 1500 * (tries + 1))));
+      }
+    }
+    if (!mounted.current) return;
     try {
-      const res = await api.solve({
-        startToken: tokenRef.current,
-        layout: game.layout(),
-        moveLog: game.moveLog,
-        moves: game.moves,
-        finishedInTime: modeRef.current === 'ranked' && !songOverRef.current,
-        releaseBeatOffsetMs: modeRef.current === 'ranked' && !songOverRef.current ? beat : null,
-        activeMs: Math.round(clockMs()),
-      });
       game.startReveal(res.reveal);
       audio.finale();
       audio.duckMusic(0.35);
@@ -252,10 +280,9 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
       }
       setTimeout(() => setPhase('result'), game.reducedMotion ? 900 : 6400);
     } catch {
-      phaseRef.current = 'play';
-      say('Could not reach the server. Try one more move.', 'bad');
+      setPhase('result');
     }
-  }, [api, game, say]);
+  }, [api, game, say, clockMs]);
 
   // Game events drive sound, haptics and the HUD.
   useEffect(() => {
@@ -372,6 +399,13 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
       fresh.setReducedMotion(prefersReducedMotion());
       const res = await api.start({ knotId: knot.id, mode: m });
       if (challenge && init.user.username && challenge.from !== init.user.username) void api.acceptChallenge({ from: challenge.from }).catch(() => undefined);
+      // The server has the final say (an already played knot is untimed), and a resumed round keeps its guess and clock.
+      const given: Mode = res.mode ?? m;
+      const resumed = given === 'ranked' && ((res.clockMs ?? 0) > 0 || res.calledAtP != null || res.hearts < 3);
+      if (given !== m) say('You have already seen this one, so this round is untimed.', 'info');
+      else if (resumed) say('Welcome back. Your guesses and clock carry on.', 'info');
+      m = given;
+      resumedMs.current = given === 'ranked' ? (res.clockMs ?? 0) : 0;
       tokenRef.current = res.startToken;
       nudged.current = false;
       setNudge(false);
@@ -383,7 +417,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
       songPending.current = m === 'ranked';
       sentVersion.current = -1;
       setHearts(res.hearts);
-      setCalledAt(null);
+      setCalledAt(given === 'ranked' ? (res.calledAtP ?? null) : null);
       setSolve(null);
       setShowAnswer(false);
       setShared(false);
@@ -438,6 +472,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
         if (res.heartsLeft <= 0) setGuessOpen(false);
       } else {
         setGuessOpen(false);
+        say('Guessing is closed for this round. Keep unwinding.', 'info');
       }
     } catch {
       say('That guess did not reach the server. Try again.', 'bad');

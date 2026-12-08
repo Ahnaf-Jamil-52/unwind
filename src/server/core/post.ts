@@ -75,6 +75,7 @@ export const ensureDailyPost = async (
 export const createCommunityPost = async (knot: StoredKnot) =>
   submit(
     knot,
-    `Community knot by u/${knot.creator}: can you name it?`,
-    `A community knot drawn by u/${knot.creator}. Open this post on Reddit to play.`
+    // Names without u/: the post never pings anyone (the maker gets a private message instead).
+    `Community knot by ${knot.creator}: can you name it?`,
+    `A community knot drawn by ${knot.creator}. Open this post on Reddit to play.`
   );

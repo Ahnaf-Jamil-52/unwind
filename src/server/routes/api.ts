@@ -83,6 +83,7 @@ import {
 import {
   crowdGuess,
   crowdHeat,
+  clockSoFar,
   clockUsedMs,
   finishedOnClock,
   getAttempt,
@@ -90,6 +91,7 @@ import {
   isSolved,
   lbKey,
   loadSession,
+  markSeen,
   newSession,
   P,
   progressOf,
@@ -270,17 +272,22 @@ api.post('/attempt/start', async (c) => {
   if (user) await touchUser(user, { tutorialDone: '1' });
   const att = user ? await getAttempt(knot.id, user) : null;
 
+  // One ranked round per knot, and none once the answer was shown in an untimed round.
+  if (mode === 'ranked' && user && att?.seen) mode = 'calm';
   if (mode === 'ranked' && user && att?.mode === 'ranked') {
     if (att.solved) {
       mode = 'calm';
     } else {
-      // Coming back to an unfinished ranked attempt resumes it: same hearts, guess and peeks.
+      // Coming back to an unfinished ranked attempt resumes it: same hearts, guess, peeks and clock.
       const s = await loadSession(att.token);
       if (s && !s.solved)
         return c.json<StartResponse>({
           startToken: s.token,
           serverTime: Date.now(),
           hearts: s.hearts,
+          mode: 'ranked',
+          calledAtP: s.calledAtP,
+          clockMs: clockSoFar(s, knot.songSeconds),
         });
     }
   }
@@ -303,6 +310,9 @@ api.post('/attempt/start', async (c) => {
     startToken: s.token,
     serverTime: s.startedAt,
     hearts: s.hearts,
+    mode,
+    calledAtP: null,
+    clockMs: 0,
   });
 });
 
@@ -338,6 +348,7 @@ api.post('/attempt/move-batch', async (c) => {
   if (now - s.lastBatchAt > 300) await recordHeat(knot, s, layout);
   s.lastLayout = layout;
   s.lastBatchAt = now;
+  s.firstBatchAt ||= now;
   await saveSession(s);
   return c.json<MoveBatchResponse>({
     crossings: countCrossings(layout, knot.edges),
@@ -370,6 +381,7 @@ api.post('/guess', async (c) => {
     await saveSession(s);
     const ranked = s.mode === 'ranked' && s.user !== null;
     if (ranked) await recordCall(knot.id, p);
+    else if (s.user) await markSeen(knot.id, s.user);
     return c.json<GuessResponse>({
       result: 'correct',
       p,
@@ -460,6 +472,10 @@ api.post('/attempt/solve', async (c) => {
         solved: true,
         score: null,
       });
+      await markSeen(knot.id, user);
+    } else if (s.mode === 'calm' && !att.solved) {
+      // An untimed finish while a ranked round is still open: that ranked round can no longer score.
+      await markSeen(knot.id, user);
     }
     // A daily knot solved on its own day (5 minutes of grace after midnight) extends the streak.
     const graceDay =
@@ -587,7 +603,8 @@ api.post('/share', async (c) => {
   const r = await solvedRound(req.knotId);
   if ('error' in r) return fail(c, r.error[0], r.error[1]);
   const { user, knot, att } = r;
-  const head = knot.source === 'community' ? `Unwind community knot by u/${knot.creator}` : `Unwind #${knot.number}`;
+  // Names without u/: a share never pings anyone.
+  const head = knot.source === 'community' ? `Unwind community knot by ${knot.creator}` : `Unwind #${knot.number}`;
   const s = att.score;
   const parts = s
     ? [
@@ -863,7 +880,12 @@ api.post('/notifications', async (c) => {
 api.post('/subscribe', async (c) => {
   const user = await me();
   if (!user) return fail(c, 401, 'sign in first');
-  await reddit.subscribeToCurrentSubreddit();
+  try {
+    await reddit.subscribeToCurrentSubreddit();
+  } catch (err) {
+    console.error('subscribe failed', err);
+    return fail(c, 502, 'could not join right now');
+  }
   await redis.hSet(U.members, { [user]: '1' });
   return c.json<SubscribeResponse>({ member: true });
 });
@@ -1041,6 +1063,10 @@ api.post('/mod/decide', async (c) => {
     return fail(c, 400, 'bad id');
   const pending = parseJson<PendingKnot>(await redis.get(`pending:${req.id}`));
   if (!pending) return fail(c, 404, 'already decided');
+  // Two moderators deciding at once: only the first one acts.
+  const lock = `decide:${req.id}`;
+  if ((await redis.incrBy(lock, 1)) !== 1) return fail(c, 409, 'another moderator is deciding this one');
+  await redis.expire(lock, 60);
   const done = async () => {
     await redis.del(`pending:${req.id}`);
     await redis.zRem('pending', [req.id!]);

@@ -69,6 +69,8 @@ export type AttemptSummary = {
   mode: 'ranked' | 'calm';
   solved: boolean;
   score: ScoreBreakdown | null;
+  /** The answer was shown in an untimed round, so this knot can no longer be played ranked. */
+  seen?: boolean;
 };
 
 export type InitResponse = {
@@ -104,7 +106,17 @@ export type InitResponse = {
 };
 
 export type StartRequest = { knotId: string; mode: 'ranked' | 'calm' };
-export type StartResponse = { startToken: string; serverTime: number; hearts: number };
+export type StartResponse = {
+  startToken: string;
+  serverTime: number;
+  hearts: number;
+  /** The mode the server gave this round (ranked asks can become untimed, for example if already played). */
+  mode?: 'ranked' | 'calm';
+  /** Resuming a ranked round: the progress when it was called, if it was. */
+  calledAtP?: number | null;
+  /** Resuming a ranked round: time already on the clock, in ms, so a reload does not reset it. */
+  clockMs?: number;
+};
 
 export type MoveBatchRequest = { startToken: string; layout: Pt[]; movesSoFar: number };
 export type MoveBatchResponse = {

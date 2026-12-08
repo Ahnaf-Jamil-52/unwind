@@ -61,20 +61,29 @@ const App = () => {
   const [testFrom, setTestFrom] = useState<'maker' | 'mod'>('maker');
   const [failed, setFailed] = useState(false);
   const [intro, setIntro] = useState(true);
+  /** Bumped by Try again after a failed load. */
+  const [loadTry, setLoadTry] = useState(0);
   useEffect(() => {
     applyPrefClasses();
     audio.setMusicOn(getPrefs().music);
     applyTheme(THEMES[preferredTheme()], 'dawn');
+  }, []);
+  useEffect(() => {
+    let live = true;
     connectApi()
       .then(async (c) => {
+        if (!live) return;
         if (wantsTutorial(c.init)) {
           const api = createMockApi(undefined, TUTORIAL_HOUSE);
           setTut({ api, init: await api.init() });
         }
         setConn(c);
       })
-      .catch(() => setFailed(true));
-  }, []);
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [loadTry]);
   const begin = () => {
     if (!conn) return;
     const { mood, bpm } = (tut ?? conn).init.knot;
@@ -197,7 +206,18 @@ const App = () => {
           <div className="table" />
           {failed && (
             <div className="loading" role="status">
-              Could not load today's knot. Pull to refresh.
+              <div className="loading-failed">
+                <p>Could not load today's knot. Check your connection.</p>
+                <button
+                  className="btn is-primary"
+                  onClick={() => {
+                    setFailed(false);
+                    setLoadTry((n) => n + 1);
+                  }}
+                >
+                  Try again
+                </button>
+              </div>
             </div>
           )}
         </>

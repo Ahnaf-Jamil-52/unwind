@@ -10,7 +10,7 @@ Built with Devvit Web for Reddit's Game of the Day Hackathon 2026.
 
 1. Open today's knot post and tap **Play**.
 2. Every pin has one true home. Pick one up: the halo pulses faster and warmer, anywhere on the board, and the note slides into tune as you get close. On phones the pin lifts above your finger so you can see it.
-3. Drop a pin near its home and it is sewn in place. An end pin (one thread) glides home by itself once its neighbour is sewn. Miss three times and a gold hint shows where one pin belongs. The counter at the top shows pins sewn.
+3. Drop a pin near its home and it is sewn in place. An end pin (one thread) glides home by itself once its neighbour is sewn. Miss three times and a gold hint shows where one pin belongs. The counter at the top shows pins sewn, with your live score under it in a ranked round.
 4. When every pin around a closed part of the picture is sewn (a cat's ear, a sail), that part fills with satin. The picture paints itself as you go, so you can read it long before the end.
 5. Know what the picture is? Tap **Guess**. The earlier you call it, the more points (up to 600). You have three hearts, and each wrong guess takes a quarter off your guess points; a near miss is free once.
 6. Finish before the clock runs out for the in-time bonus, beat par for move points, and release the last pin on the beat for a perfect cadence. The clock is 45 seconds plus 5 per pin (70 to 140 s). It starts at your first touch, not at Start, and pauses while the guess box or settings are open or the app is in the background.
@@ -28,6 +28,8 @@ One ranked round per knot: the first one you **Start**. Play again untimed as of
 | On the beat | Last pin released within 120 ms of a beat | 50 |
 
 Progress p is the larger of the share of pins sewn home and half the share of pins you have picked up (picking a pin up shows the game where it belongs), so touching every pin early never pays.
+
+**Live score.** In a ranked round a small score under the pin counter shows your points so far. A correct guess adds its points at once. The in time and moves parts are earned pin by pin: each sewn pin adds its share, valued as if you finished now at this pace (time used so far, and your moves plus the fewest still needed). So a wasted drag shows as a small dip, and the clock running out takes the in time part away. On the last pin it equals your final score before the on the beat bonus, and through the reveal it settles on the server's final score, the same total as the result card. Untimed rounds and the tutorial show no score. (`liveScore` in `src/shared/scoring.ts`.)
 
 ### Tangles
 

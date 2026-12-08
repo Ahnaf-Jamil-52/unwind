@@ -4,7 +4,7 @@ Owner: Ashfaq (demo video, Devpost submission, final checks). Written by Ahnaf, 
 
 **Deadline: Wed 9 Dec 2026, 02:00 UTC** (Tue 8 Dec 6:00 pm PT, Wed 9 Dec 08:00 Bangladesh). Aim to submit by **01:00 UTC** (07:00 Bangladesh) for an hour of buffer.
 
-**Status: the game is complete and live.** Version 0.0.11 runs on r/Unwindit. Every feature below works on Reddit, on phones and on desktop. The code is in PR #14 (`m1/server-live` into `main`) for Shawki to merge. 21 automated tests cover the server end to end and every drawing. Nothing in the code needs to change for the submission. Your job is the video, the Devpost form and the final checks.
+**Status: the game is complete and live.** Version 0.0.12 runs on r/Unwindit. Every feature below works on Reddit, on phones and on desktop. PR #14 (the full game) is merged into `main`. The last addition, a live score under the pin counter, is in its own PR (`m1/live-score` into `main`) for Shawki to merge; it is already live. 23 automated tests cover the server end to end, every drawing and the scoring. Nothing in the code needs to change for the submission. Your job is the video, the Devpost form and the final checks.
 
 ---
 
@@ -69,6 +69,14 @@ The app itself already plays fair:
 | Moves | Par is the fewest possible moves plus 2. A perfect round is an eagle worth 100 | 100 |
 | On the beat | Last pin dropped on a beat of the music | 50 |
 
+**Live score (ranked rounds):** a small "N PTS" line under the pin counter at the top shows your points so far.
+- It starts at 0 and climbs with every pin you sew.
+- A correct guess adds its points at once (the same number as the "Called it at 36%! +262" toast). A wrong guess does not change it.
+- A wasted drag (a drop that does not sew) dips it a little, because every extra move costs.
+- If the clock runs out, the in time part drops away; the rest stays.
+- On the last pin it equals your final score before the on the beat bonus. During the reveal it settles on the final score (50 higher if you hit the beat), the same total the result card counts up to.
+- Untimed rounds and the tutorial show no score.
+
 **Rules players ask about:**
 - **One ranked round per knot**: the first one you Start. Play again untimed any time.
 - **Seeing the answer untimed closes the ranked round.** If you see the answer in an untimed round (by naming it or finishing), that knot stays untimed for you.
@@ -84,7 +92,7 @@ The app itself already plays fair:
 | Feed card | The pinned post in the feed: the day's tangle (never the answer), Knot No., date, Play |
 | Tutorial with Purl the mascot | First visit, or Settings > Replay how to play |
 | Start card | Knot No., date, maker, live "N playing now", Daily reminder switch |
-| The round | Warmth halo, notes, sewing, shapes filling with satin, pins-sewn counter, clock, three guesses |
+| The round | Warmth halo, notes, sewing, shapes filling with satin, pins-sewn counter with the live score under it, clock, three guesses |
 | The reveal | Last pin: the picture completes, the embroidery peels off and comes alive (whale swims, bird flies) |
 | Result card | Tabs: Score (count-up, rank line), Details (score breakdown, when the crowd called it), Crowd (heat replay, top wrong guess) |
 | Share | Result card > Share: a spoiler-free picture card. **Post to the comments** (the picture goes in a comment, once per player per knot), **Challenge**, **Save image**, **Share link** |
@@ -114,8 +122,8 @@ The app itself already plays fair:
 |---|---|---|
 | 0 to 5 s | Cold open on the reveal: the last pin sews in, the picture fills with satin, the embroidery peels off and comes alive | UNWIND |
 | 5 to 12 s | Reddit app: scroll to r/Unwindit, the pinned post's tangle card, tap Play, the start card | A new knot every day on r/Unwindit |
-| 12 to 24 s | Drag pins: the warm halo, a pin sewing in, a part filling with satin, the counter climbing | Every pin has one home. Follow the warmth. |
-| 24 to 31 s | Open Guess, type the answer: "Called it at 36%! +262" | Name the picture early for more points |
+| 12 to 24 s | Drag pins: the warm halo, a pin sewing in, a part filling with satin, the counter and the live score under it climbing | Every pin has one home. Follow the warmth. |
+| 24 to 31 s | Open Guess, type the answer: "Called it at 36%! +262", and the live score jumps by the same amount | Name the picture early for more points |
 | 31 to 40 s | Finish, the reveal, the result card counts up; swipe to Details (In time, Moves: eagle) | Beat the song. Beat par. |
 | 40 to 49 s | Share: the picture card, Post to the comments, then the comment with the picture in the thread; open the leaderboard | Share a spoiler-free card. Climb the board. |
 | 49 to 55 s | Calendar: Your sky constellations; Community knots; a quick look at Make a knot | Streaks, a sky of solved knots, knots drawn by the community |
@@ -174,7 +182,7 @@ Approved makers draw their own knots, which become community posts after moderat
 
 ### Gallery images (capture on r/Unwindit, at least 5)
 1. The feed card in the Reddit app
-2. Mid-round: pins sewing, a part filled with satin
+2. Mid-round: pins sewing, a part filled with satin, the live score under the counter
 3. The reveal moment
 4. The result card (Score tab)
 5. The share card picture (Save image gives you the PNG)
@@ -191,7 +199,7 @@ Approved makers draw their own knots, which become community posts after moderat
 
 - [ ] r/Unwindit is public and under 200 members, with a description that says it is the home of the Unwind daily puzzle (a Reddit Developer Platform hackathon entry), a banner, and short rules (be kind, no spam)
 - [ ] Today's knot is pinned (if not: subreddit menu > Post today's knot)
-- [ ] The post opens and plays on a phone and on desktop
+- [ ] The post opens and plays on a phone and on desktop, with the live score under the pin counter in a ranked round
 - [ ] Share > Post to the comments shows the picture in the comment
 - [ ] The leaderboard shows real players only
 - [ ] The app listing page opens and shows the README
@@ -207,6 +215,8 @@ The next daily post goes up at 00:00 UTC on 9 Dec, before the deadline. Use its 
 
 - [ ] Feed card shows the tangle; Play opens the game
 - [ ] Start, sew a few pins, guess (try one wrong guess first: "Worth up to" drops by a quarter)
+- [ ] Live score under the counter: starts at 0, rises with each sewn pin, stays put on the wrong guess, jumps by the toast's "+N" on the right guess
+- [ ] During the reveal the score under the counter settles on the final score; the result card counts up to the same total, and Details shows Guess equal to the toast's "+N"
 - [ ] Finish: reveal, result card, Details shows the breakdown, Crowd shows the replay or "You are among the first"
 - [ ] Share: the card picture, Post to the comments (posts once), Save image opens the picture
 - [ ] Leaderboard: your row is there; Friends and All time work

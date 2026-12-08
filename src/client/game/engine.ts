@@ -11,7 +11,7 @@ export type Phase = 'intro' | 'play' | 'reveal' | 'done';
 
 export type GameEvent =
   | { type: 'grab'; id: number }
-  | { type: 'release'; id: number; moved: boolean }
+  | { type: 'release'; id: number; moved: boolean; sewing: boolean }
   | { type: 'drag'; id: number }
   | { type: 'cleared'; at: Pt; count: number }
   | { type: 'created'; at: Pt; count: number }
@@ -331,7 +331,7 @@ export class KnotGame {
         this.emit({ type: 'hint', id });
       }
     }
-    this.emit({ type: 'release', id, moved });
+    this.emit({ type: 'release', id, moved, sewing: this.autoHome.has(id) });
   }
 
   layout(): Pt[] {

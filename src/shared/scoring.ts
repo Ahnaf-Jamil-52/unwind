@@ -56,3 +56,47 @@ export const inTimePoints = (inTime: boolean, usedMs: number, songSeconds: numbe
   const left = clamp01(1 - usedMs / Math.max(1, songSeconds * 1000));
   return 150 + Math.round(100 * left);
 };
+
+type Edges = readonly (readonly [number, number])[];
+
+/**
+ * Drags still needed once some pins are sewn (anchors count as sewn). The same rule as fewestMoves:
+ * end pins glide home after their neighbour, except two end pins joined only to each other.
+ */
+export const movesLeft = (edges: Edges, sewn: readonly boolean[]): number => {
+  const degree = sewn.map(() => 0);
+  edges.forEach(([a, b]) => {
+    degree[a] = (degree[a] ?? 0) + 1;
+    degree[b] = (degree[b] ?? 0) + 1;
+  });
+  const open = sewn.flatMap((s, i) => (s ? [] : [i]));
+  const ends = new Set(open.filter((i) => degree[i] === 1));
+  const endPairs = edges.filter(([a, b]) => ends.has(a) && ends.has(b)).length;
+  return open.length - ends.size + endPairs;
+};
+
+export type LiveRound = {
+  /** Share of movable pins sewn, 0 to 1. */
+  progress: number;
+  moves: number;
+  /** Fewest drags still needed (movesLeft). */
+  movesLeft: number;
+  par: number;
+  calledAtP: number | null;
+  wrongGuesses: number;
+  /** Still inside the song. */
+  inTime: boolean;
+  usedMs: number;
+  songSeconds: number;
+};
+
+/**
+ * The score shown during a ranked round. A correct guess counts in full at once. The clock and moves
+ * parts are earned pin by pin, valued as if the round ended now at this pace (the moves so far plus
+ * the fewest still needed). On the last pin it equals the final score before the on the beat bonus.
+ */
+export const liveScore = (r: LiveRound): number => {
+  const guess = r.calledAtP === null ? 0 : guessPoints(r.calledAtP, r.wrongGuesses);
+  const rest = inTimePoints(r.inTime, r.usedMs, r.songSeconds) + parPoints(r.moves + r.movesLeft, r.par);
+  return guess + Math.round(clamp01(r.progress) * rest);
+};

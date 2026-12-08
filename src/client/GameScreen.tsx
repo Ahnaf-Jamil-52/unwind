@@ -16,9 +16,10 @@ import { WallSheet } from './ui/wall';
 import { CalendarSheet } from './ui/calendar';
 import { CoachLine, GhostTouch, Spotlight, TOUR, TutorialDone, TutorialStart } from './ui/Coach';
 import { countCrossings, type Pt } from '../shared/geometry';
+import { GUESSES, liveScore, movesLeft } from '../shared/scoring';
 import { LeaderboardSheet, ShareSheet } from './ui/social';
 import { byName, withArticle } from './ui/format';
-import { GuessSheet, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
+import { GuessSheet, LiveScore, ResultCard, StartCard, Toast, type ToastMsg } from './ui/panels';
 
 type Phase = 'intro' | 'play' | 'reveal' | 'result';
 type Mode = 'ranked' | 'calm';
@@ -65,8 +66,10 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
   const [mode, setMode] = useState<Mode>('ranked');
   const [busy, setBusy] = useState(false);
   const [hud, setHud] = useState({ crossings: game.crossings, progress: game.progress, timeLeft: knot.songSeconds });
+  /** What the live score is worked out from, taken when a pin is sewn or a drag misses (not every clock tick). */
+  const [tally, setTally] = useState(() => ({ progress: game.progress, moves: game.moves, left: movesLeft(game.edges, game.locked), usedMs: 0 }));
   const [bump, setBump] = useState(0);
-  const [hearts, setHearts] = useState(3);
+  const [hearts, setHearts] = useState(GUESSES);
   const [guessOpen, setGuessOpen] = useState(false);
   const [guessBusy, setGuessBusy] = useState(false);
   const [calledAt, setCalledAt] = useState<number | null>(null);
@@ -173,6 +176,13 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
     const now = performance.now();
     return now - c.started - c.pausedTotal - (c.pausedSince !== null ? now - c.pausedSince : 0);
   }, []);
+
+  /** Time used so far: a resumed round that has not been touched yet still counts what it had. */
+  const usedMs = useCallback(() => (clock.current.started === null ? resumedMs.current : clockMs()), [clockMs]);
+  const takeTally = useCallback(
+    (g: KnotGame) => setTally({ progress: g.progress, moves: g.moves, left: movesLeft(g.edges, g.locked), usedMs: usedMs() }),
+    [usedMs],
+  );
 
   const endSong = useCallback(() => {
     if (songOverRef.current) return;
@@ -334,6 +344,8 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
           break;
         case 'release':
           audio.thump(95, 0.07);
+          // A drop that sews the pin is counted when it lands ('settled'); a miss costs a move now.
+          if (e.moved && !e.sewing) takeTally(game);
           void syncLayout();
           break;
         case 'cleared':
@@ -349,6 +361,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
           break;
         case 'settled':
           setHud((h) => ({ ...h, progress: game.progress }));
+          takeTally(game);
           if (e.snapped) setCoach((c) => Math.max(c, 1));
           if (game.progress >= 0.3) setCoach((c) => Math.max(c, 2));
           if (game.progress >= 0.3 && !nudged.current) {
@@ -383,11 +396,12 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
         }
         case 'solved':
           setHud((h) => ({ ...h, crossings: 0, progress: 1 }));
+          takeTally(game);
           void finish();
           break;
       }
     });
-  }, [game, finish, syncLayout, say, api, beginClock]);
+  }, [game, finish, syncLayout, say, api, beginClock, takeTally]);
 
   const start = async (m: Mode) => {
     if (busy) return;
@@ -401,7 +415,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
       if (challenge && init.user.username && challenge.from !== init.user.username) void api.acceptChallenge({ from: challenge.from }).catch(() => undefined);
       // The server has the final say (an already played knot is untimed), and a resumed round keeps its guess and clock.
       const given: Mode = res.mode ?? m;
-      const resumed = given === 'ranked' && ((res.clockMs ?? 0) > 0 || res.calledAtP != null || res.hearts < 3);
+      const resumed = given === 'ranked' && ((res.clockMs ?? 0) > 0 || res.calledAtP != null || res.hearts < GUESSES);
       if (given !== m) say('You have already seen this one, so this round is untimed.', 'info');
       else if (resumed) say('Welcome back. Your guesses and clock carry on.', 'info');
       m = given;
@@ -427,6 +441,7 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
       if (fresh !== game) setGame(fresh);
       fresh.begin();
       setHud({ crossings: fresh.crossings, progress: fresh.progress, timeLeft: knot.songSeconds });
+      takeTally(fresh);
       audio.startPad();
       audio.setProgress(fresh.progress);
       audio.startMusic(knot.mood, knot.bpm);
@@ -610,6 +625,22 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
   const sewnCount = Math.round(hud.progress * movable);
   const ranked = mode === 'ranked';
   const canGuess = phase === 'play' && calledAt === null && hearts > 0;
+  // Ranked rounds only (untimed, tutorial and test rounds are not scored). The server's score is final.
+  const live = ranked
+    ? liveScore({
+        progress: tally.progress,
+        moves: tally.moves,
+        movesLeft: tally.left,
+        par: knot.par,
+        calledAtP: calledAt,
+        wrongGuesses: GUESSES - hearts,
+        inTime: !songOver,
+        usedMs: tally.usedMs,
+        songSeconds: knot.songSeconds,
+      })
+    : null;
+  // Through the reveal the score settles on the server's final score (with any on the beat bonus).
+  const topScore = phase === 'play' ? live : phase === 'reveal' && ranked ? (solve?.score?.total ?? null) : null;
 
   const showStart = phase === 'intro' || leaving;
   // The one dot whose move home clears the most crossings: the ghost touch demonstrates it.
@@ -665,17 +696,18 @@ export const GameScreen = ({ api, init, challenge, onOpenDay, onOpenCommunity, t
             )}
           </div>
           <div className="topbar-center">
-            {phase === 'play' && (
+            {(phase === 'play' || phase === 'reveal') && (
               <span key={bump} className={`pill fade-swap ${bump ? 'is-bump' : ''} ${sewnCount === movable ? 'is-done' : ''}`} aria-label={`${sewnCount} of ${movable} pins sewn, ${hud.crossings} crossings left`}>
                 <PinIcon /> {sewnCount}
                 <small>/{movable}</small>
               </span>
             )}
+            {topScore !== null && <LiveScore value={topScore} final={phase === 'reveal'} />}
           </div>
           <div className="topbar-right">
             {phase === 'play' && ranked ? (
-              <span className="hearts fade-swap" aria-label={`${hearts} of 3 guesses left`}>
-                {[0, 1, 2].map((i) => (
+              <span className="hearts fade-swap" aria-label={`${hearts} of ${GUESSES} guesses left`}>
+                {Array.from({ length: GUESSES }, (_, i) => (
                   <span key={i} className={`heart ${i >= hearts ? 'is-lost' : ''}`}>
                     <GuessDot size={12} used={i >= hearts} />
                   </span>

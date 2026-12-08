@@ -6,6 +6,7 @@ import { Mascot, type MascotMood } from './Mascot';
 import { audio } from '../audio/engine';
 import { CrowdReplay } from './CrowdReplay';
 import { BellIcon, CalendarIcon, CloseIcon, GuessDot, UserIcon } from './icons';
+import { prefersReducedMotion } from '../theme/tokens';
 
 
 // ---------- Small shared pieces ----------
@@ -17,6 +18,43 @@ export const LiveCount = ({ n }: { n: number }) => (
     {n.toLocaleString('en-US')} playing now
   </span>
 );
+
+/**
+ * The running score under the pin count in a ranked round. It rolls to each new value and brightens
+ * briefly when it rises.
+ */
+export const LiveScore = ({ value, final = false }: { value: number; final?: boolean }) => {
+  const [shown, setShown] = useState(value);
+  const at = useRef(value);
+  // Each rise replays the glow (the key below restarts it).
+  const [prev, setPrev] = useState(value);
+  const [rises, setRises] = useState(0);
+  if (value !== prev) {
+    setPrev(value);
+    if (value > prev) setRises((r) => r + 1);
+  }
+  useEffect(() => {
+    const from = at.current;
+    if (from === value) return;
+    const ms = prefersReducedMotion() ? 0 : 520;
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const k = ms ? Math.min(1, (now - t0) / ms) : 1;
+      const v = Math.round(from + (value - from) * (1 - Math.pow(1 - k, 3)));
+      at.current = v;
+      setShown(v);
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return (
+    <span key={rises} className={`live-score ${rises ? 'is-up' : ''}`} aria-label={final ? `${value} points` : `${value} points so far`}>
+      <b>{shown.toLocaleString('en-US')}</b> pts
+    </span>
+  );
+};
 
 /** Accessible on/off switch with a short label. */
 export const Toggle = ({ on, label, onChange, icon }: { on: boolean; label: string; onChange: (on: boolean) => void; icon?: ReactNode }) => (

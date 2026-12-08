@@ -4,6 +4,9 @@
 export type Pt = { x: number; y: number };
 export type Edge = readonly [number, number];
 
+/** A pin dropped this close to its true place is pulled in and sewn (locked). Client and server. */
+export const LOCK = 0.1;
+
 const EPS = 1e-9;
 
 const orient = (a: Pt, b: Pt, c: Pt): number =>

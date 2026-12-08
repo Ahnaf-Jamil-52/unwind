@@ -17,7 +17,10 @@ type BoardProps = {
   className?: string | undefined;
 };
 
-const HIT_RADIUS_CSS = 30;
+/** Grab radius on screen: generous for fingers, tighter for a mouse so neighbours are not grabbed by mistake. */
+const HIT_RADIUS_CSS = { touch: 32, mouse: 22 } as const;
+/** On touch the dragged pin floats this far above the finger, so the finger never hides it or its glow. */
+const TOUCH_LIFT_CSS = 46;
 const MAX_ZOOM = 2.5;
 
 /** Board zoom: screen = translate(tx, ty) + s * local (CSS px, origin at the board's top left). */
@@ -117,7 +120,8 @@ export const Board = ({ game, theme, mood, interactive, drawState, maxSize, chil
     return rendererRef.current!.toBoard((e.clientX - rect.left) * k, (e.clientY - rect.top) * k);
   };
   /** Hit radius stays the same size on screen at any zoom. */
-  const hitRadius = () => rendererRef.current!.cssToBoard(HIT_RADIUS_CSS / view.current.s);
+  const hitRadius = (pointerType = 'touch') =>
+    rendererRef.current!.cssToBoard((pointerType === 'mouse' ? HIT_RADIUS_CSS.mouse : HIT_RADIUS_CSS.touch) / view.current.s);
 
   const startGesture = (kind: 'pinch' | 'pan') => {
     const pts = [...touches.current.values()];
@@ -139,7 +143,8 @@ export const Board = ({ game, theme, mood, interactive, drawState, maxSize, chil
       return;
     }
     const p = local(e);
-    if (game.pointerDown(p, hitRadius())) {
+    const lift = e.pointerType === 'touch' ? rendererRef.current.cssToBoard(TOUCH_LIFT_CSS / view.current.s) : 0;
+    if (game.pointerDown(p, hitRadius(e.pointerType), lift)) {
       setGrabbing(true);
       e.preventDefault();
       return;
@@ -175,7 +180,7 @@ export const Board = ({ game, theme, mood, interactive, drawState, maxSize, chil
       game.pointerMove(p);
       e.preventDefault();
     } else if (interactiveRef.current && e.pointerType === 'mouse') {
-      game.setHover(game.hitTest(p, hitRadius()));
+      game.setHover(game.hitTest(p, hitRadius('mouse')));
     }
   };
   const onUp = (e: PointerEvent<HTMLCanvasElement>) => {

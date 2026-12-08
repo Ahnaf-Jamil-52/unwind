@@ -41,28 +41,43 @@ const ShareThread = ({ calledAtP }: { calledAtP: number | null }) => {
 };
 
 type ShareSheetProps = {
+  api: UnwindApi;
   init: InitResponse;
   score: ScoreBreakdown;
   isMock: boolean;
+  /** Post the result as a comment on this post, with the card picture. */
   onPost: () => Promise<boolean>;
   onChallenge: () => void;
+  /** Reddit's share sheet with the result line and a link to this post (copies it on desktop). */
+  onShareResult: (line: string) => void;
+  /** Open the card picture (hosted on Reddit) so it can be saved or sent anywhere. */
+  onSaveImage: () => Promise<void>;
   onClose: () => void;
-  say: (text: string, kind?: 'good' | 'bad' | 'info') => void;
 };
 
-export const ShareSheet = ({ init, score, onPost, onChallenge, onClose, say }: ShareSheetProps) => {
+/**
+ * Every action goes through Reddit itself: a comment on the post with the result card picture,
+ * Reddit's share sheet with a real link to the post, or the picture opened from Reddit to save.
+ * The card is drawn by the server from your stored round, so it never shows the hidden drawing.
+ */
+export const ShareSheet = ({ api, init, score, isMock, onPost, onChallenge, onShareResult, onSaveImage, onClose }: ShareSheetProps) => {
   const [posting, setPosting] = useState(false);
   const [posted, setPosted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [card, setCard] = useState<string | null>(null);
+  const [cardFailed, setCardFailed] = useState(false);
   const line = shareLine(init.knot.number, score);
-  const link = `https://www.reddit.com/comments/${init.postId.replace(/^t3_/, '')}`;
-  const copy = async (text: string, what: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      say(`${what} copied`, 'good');
-    } catch {
-      say('Copy is not available here', 'bad');
-    }
-  };
+  useEffect(() => {
+    let live = true;
+    api
+      .shareCard(init.knot.id)
+      .then((r) => live && setCard(r.dataUrl))
+      .catch(() => live && setCardFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [api, init.knot.id]);
+  const called = score.calledAtP !== null ? `Called it at ${pct(score.calledAtP)}` : 'No guess';
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
@@ -74,23 +89,26 @@ export const ShareSheet = ({ init, score, onPost, onChallenge, onClose, say }: S
         <p className="body is-muted with-icon">
           <EyeOffIcon size={16} /> Spoiler free. Nobody sees the picture.
         </p>
-        <div className="share-card">
-          <p className="meta">unwind No. {init.knot.number}</p>
-          <p className="share-score">
-            {score.total}
-            <span>points</span>
-          </p>
-          <ShareThread calledAtP={score.calledAtP} />
-          <p className="meta">
-            {score.calledAtP !== null ? `Called it at ${pct(score.calledAtP)}` : 'No guess'} <span aria-hidden="true">/</span> {score.moves} moves
-          </p>
-        </div>
+        {cardFailed ? (
+          <div className="share-card">
+            <p className="meta">unwind No. {init.knot.number}</p>
+            <p className="share-score">
+              {score.total}
+              <span>points</span>
+            </p>
+            <ShareThread calledAtP={score.calledAtP} />
+            <p className="meta">
+              {called} <span aria-hidden="true">/</span> {score.moves} moves
+            </p>
+          </div>
+        ) : (
+          <div className={`share-image ${card ? 'is-ready' : ''}`}>
+            {card ? <img src={card} alt={`Result card: ${score.total} points, ${called.toLowerCase()}, ${score.moves} moves`} /> : <span className="share-image-wait">Stitching your card</span>}
+          </div>
+        )}
         <div className="share-actions">
-          <button className="btn is-primary is-wide" onClick={onChallenge}>
-            Challenge a friend
-          </button>
           <button
-            className="btn is-secondary is-wide"
+            className="btn is-primary is-wide"
             disabled={posting || posted}
             onClick={async () => {
               setPosting(true);
@@ -99,17 +117,29 @@ export const ShareSheet = ({ init, score, onPost, onChallenge, onClose, say }: S
               if (ok) setPosted(true);
             }}
           >
-            {posted ? 'Posted' : 'Post as a comment'}
+            {posted ? 'Posted to the comments' : posting ? 'Posting' : 'Post to the comments'}
           </button>
           <div className="share-row">
-            <button className="btn is-secondary" onClick={() => void copy(line, 'Result')}>
-              Copy result
+            <button className="btn is-secondary" onClick={onChallenge}>
+              Challenge
             </button>
-            <button className="btn is-secondary" onClick={() => void copy(link, 'Link')}>
-              Copy link
+            <button
+              className="btn is-secondary"
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                await onSaveImage();
+                setSaving(false);
+              }}
+            >
+              Save image
+            </button>
+            <button className="btn is-secondary" onClick={() => onShareResult(line)}>
+              Share link
             </button>
           </div>
         </div>
+        {isMock && <p className="meta share-preview-note">Preview: on Reddit these post a real comment with this picture and open Reddit's share sheet.</p>}
       </div>
     </>
   );
@@ -117,9 +147,10 @@ export const ShareSheet = ({ init, score, onPost, onChallenge, onClose, say }: S
 
 // ---------- Leaderboard ----------
 
+// Everyone and Friends. (The server also answers 'community', but Reddit does not tell apps who is
+// subscribed, so that list only knew players who tapped Join in the game; it is left out.)
 const SCOPES: { key: LeaderboardScope; label: string }[] = [
   { key: 'everyone', label: 'Everyone' },
-  { key: 'community', label: 'Community' },
   { key: 'friends', label: 'Friends' },
 ];
 
@@ -214,9 +245,8 @@ export const LeaderboardSheet = ({ api, init, onClose }: LeaderboardSheetProps) 
         </button>
         <h2 id="lb-title">Leaderboard</h2>
         <p className="body is-muted">
-          Knot No. {init.knot.number}
-          {data && scope === 'community' ? ` / r/${data.community}` : ''}
-          {data && scope !== 'friends' ? ` / ${data.total.toLocaleString('en-US')} players` : ''}
+          {period === 'today' ? (init.source === 'community' ? 'This community knot' : `Knot No. ${init.knot.number}`) : `All time in r/${data?.community ?? init.community}`}
+          {data && scope === 'everyone' ? ` / ${data.total.toLocaleString('en-US')} ${data.total === 1 ? 'player' : 'players'}` : ''}
         </p>
         <div className="seg" role="tablist" aria-label="Who">
           {SCOPES.map((s) => (
@@ -243,7 +273,10 @@ export const LeaderboardSheet = ({ api, init, onClose }: LeaderboardSheetProps) 
           )}
           {!error && !data && <p className="body is-muted lb-empty">Loading</p>}
           {data && scope === 'friends' && data.entries.filter((e) => !e.isMe).length === 0 && (
-            <p className="body is-muted lb-empty">No friends yet. Tap Add next to anyone on the other boards.</p>
+            <p className="body is-muted lb-empty">No friends yet. Tap the add button next to anyone on Everyone, or send a challenge.</p>
+          )}
+          {data && scope === 'everyone' && data.entries.length === 0 && (
+            <p className="body is-muted lb-empty">{period === 'today' ? 'Nobody has finished this knot yet. Be the first on the board.' : 'No scores yet. Finish a daily knot to start the board.'}</p>
           )}
           {data && (
             <ol className="lb-list">

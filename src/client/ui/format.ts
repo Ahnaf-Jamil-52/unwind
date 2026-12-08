@@ -2,6 +2,9 @@ import type { ScoreBreakdown } from '../../shared/api';
 
 export const pct = (p: number): string => `${Math.round(p * 100)}%`;
 
+/** Who made a knot: a real maker as u/name, or Unwind for the team's own drawings. */
+export const byName = (creator: string): string => (creator === 'unwind' ? 'Unwind' : `u/${creator}`);
+
 export const withArticle = (word: string): string => (/^[aeiou]/i.test(word) ? `an ${word}` : `a ${word}`);
 
 export const formatDate = (iso: string): string => {

@@ -141,6 +141,11 @@ p, h1, h2 { margin: 0; }
   padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-5) max(var(--space-5), env(safe-area-inset-bottom));
   gap: var(--space-4);
 }
+/* Phones: the board takes nearly the full width (it is what you touch). */
+@media (max-width: 520px) {
+  .stage { padding-left: max(var(--space-2), env(safe-area-inset-left)); padding-right: max(var(--space-2), env(safe-area-inset-right)); }
+  .topbar, .panel { padding: 0 var(--space-2); }
+}
 .board-wrap { grid-area: board; }
 /* The panel holds the start card, the play controls or the result: always in flow, never on top of the board. */
 .panel {
@@ -195,6 +200,8 @@ p, h1, h2 { margin: 0; }
   font-variant-numeric: tabular-nums;
 }
 .pill svg { opacity: 0.7; }
+.pill small { font-size: 15px; color: var(--on-bg-muted); margin-left: -4px; }
+.pill.is-done { color: var(--accent); }
 .pill.is-bump { animation: bump 360ms var(--ease-spring); }
 
 .hearts { display: flex; align-items: center; gap: 6px; color: var(--accent); }
@@ -236,6 +243,7 @@ p, h1, h2 { margin: 0; }
 .progress-track { height: 4px; border-radius: 999px; background: var(--on-bg-chip); overflow: hidden; }
 .progress-fill { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 450ms var(--ease-out); }
 .progress-line .time { min-width: 3ch; text-align: right; }
+.progress-line .time.is-paused { opacity: 0.5; }
 .hint { color: var(--on-bg-muted); font-weight: 700; font-size: 14px; text-align: center; }
 
 /* ---------- Start card ---------- */
@@ -408,6 +416,11 @@ p, h1, h2 { margin: 0; }
 }
 .reduce-motion .mascot * { animation: none !important; }
 .coach-row { display: flex; align-items: flex-end; gap: var(--space-2); margin-bottom: var(--space-2); }
+/* In play the coach has a reserved slot so the board never shifts when a line appears or goes. */
+.coach-slot { width: 100%; height: 68px; flex: none; display: flex; flex-direction: column; justify-content: flex-end; }
+.coach-slot .coach-row { margin-bottom: 0; }
+.coach-slot .coach-bubble { font-size: 14px; }
+@media (max-height: 700px) { .coach-slot { height: 60px; } .coach-slot .coach-bubble { font-size: 13px; } }
 .coach-row .mascot { flex: none; }
 .coach-bubble {
   position: relative;
@@ -617,6 +630,21 @@ p, h1, h2 { margin: 0; }
   pointer-events: none;
   animation: ghost-drag 2.8s cubic-bezier(0.45, 0, 0.25, 1) 0.6s infinite both;
 }
+.ghost-touch::after {
+  /* Warmth demo: the halo grows and brightens as the fingertip nears home, like the real pin. */
+  content: '';
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(94, 155, 209, 0.55) 0%, rgba(141, 180, 222, 0.25) 55%, rgba(141, 180, 222, 0) 72%);
+  animation: ghost-warm 2.8s cubic-bezier(0.45, 0, 0.25, 1) 0.6s infinite both;
+}
+@keyframes ghost-warm {
+  0%, 22% { transform: scale(0.5); opacity: 0.15; }
+  65% { transform: scale(1.5); opacity: 1; }
+  72% { transform: scale(1.7); opacity: 1; box-shadow: 0 0 0 3px rgba(45, 106, 159, 0.7); }
+  100% { transform: scale(1.2); opacity: 0; }
+}
 @keyframes ghost-drag {
   0% { transform: translate(var(--x0), var(--y0)) scale(1.35); opacity: 0; }
   12% { transform: translate(var(--x0), var(--y0)) scale(1); opacity: 1; }
@@ -736,15 +764,21 @@ p, h1, h2 { margin: 0; }
 }
 .sky-field::-webkit-scrollbar { display: none; }
 .sky-empty { grid-column: 1 / -1; margin: var(--space-5) 0; text-align: center; color: rgba(255, 244, 228, 0.75); font-weight: 700; }
-.sky-star { margin: 0; display: grid; justify-items: center; animation: fade-in 500ms ease both; }
+.sky-star { margin: 0; display: grid; justify-items: center; }
 .sky-star svg { width: 100%; aspect-ratio: 1; overflow: visible; }
 .sky-star line { stroke: rgba(255, 244, 228, 0.32); stroke-width: 0.008; stroke-linecap: round; }
-.sky-star circle { fill: #FFF4E4; filter: drop-shadow(0 0 0.02px #FFF4E4); animation: twinkle 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+/* No filters and no transforms on the stars: a soft halo circle gives the glow and only a few stars
+   fade in opacity. Filtered, scaling SVG stars made Reddit's web view repaint and flicker. */
+.sky-star circle { fill: #FFF4E4; }
+.sky-star circle.halo { fill: #FFF4E4; opacity: 0.16; }
+.sky-star circle.is-twinkle { animation: twinkle 3.2s ease-in-out infinite; }
 .sky-star figcaption { font-size: 11px; font-weight: 800; color: rgba(255, 244, 228, 0.7); }
 @keyframes twinkle {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.7); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
 }
+.sky-field { contain: paint; isolation: isolate; }
+.reduce-motion .sky-star circle.is-twinkle { animation: none; }
 
 /* ---------- Live presence, reminder switch, challenge ---------- */
 .live { display: inline-flex; align-items: center; gap: 6px; }
@@ -908,7 +942,24 @@ p, h1, h2 { margin: 0; }
 .share-score span { font-family: var(--font-body); font-size: 14px; font-weight: 700; color: var(--text-muted); letter-spacing: 0; }
 .share-thread { width: 100%; height: auto; margin: var(--space-1) 0; }
 .share-actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); }
-.share-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.share-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.share-row .btn { min-height: 46px; padding: 0 8px; font-size: 14px; }
+/* The result card picture: square, drawn by the server; a soft placeholder while it loads. */
+.share-image {
+  width: min(100%, 300px, 34vh);
+  aspect-ratio: 1;
+  margin: var(--space-3) auto 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--chip);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 18px var(--shadow);
+}
+.share-image img { width: 100%; height: 100%; display: block; animation: fade-in 260ms var(--ease-out) both; }
+.share-image-wait { font-size: 13px; font-weight: 800; color: var(--text-muted); animation: pulse-soft 1.2s ease-in-out infinite alternate; }
+@keyframes pulse-soft { from { opacity: 0.45; } to { opacity: 1; } }
+.share-preview-note { margin-top: var(--space-3); text-align: center; }
 
 /* ---------- Leaderboard sheet ---------- */
 .sheet.is-tall { display: flex; flex-direction: column; max-height: min(86vh, 760px); }
@@ -1002,13 +1053,18 @@ p, h1, h2 { margin: 0; }
   left: 50%;
   z-index: 10;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
   padding: 10px var(--space-5);
-  border-radius: 999px;
+  border-radius: 22px;
   background: var(--text);
   color: var(--surface);
   font-weight: 800;
   font-size: 15px;
-  white-space: nowrap;
+  line-height: 1.3;
+  text-align: center;
+  /* Long messages wrap instead of running off a phone screen. */
+  white-space: normal;
   animation: toast-in 2600ms var(--ease-out) both;
   pointer-events: none;
 }
@@ -1125,7 +1181,7 @@ p, h1, h2 { margin: 0; }
 .result .meta.is-center { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .silhouette { flex: none; border-radius: 50%; }
 .silhouette-disc { fill: var(--chip); }
-.silhouette polygon { fill: var(--accent-card); opacity: 0.75; filter: blur(0.045px); }
+.silhouette polygon { fill: var(--accent-card); opacity: 0.75; stroke: var(--accent-card); stroke-opacity: 0.35; stroke-width: 0.05; stroke-linejoin: round; }
 .breakdown { margin: 0; display: grid; gap: var(--space-2); animation: fade-in 240ms ease both; }
 .breakdown div { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .breakdown dd { margin: 0; color: var(--text); }
@@ -1255,6 +1311,7 @@ p, h1, h2 { margin: 0; }
 /* ---------- Overlays ---------- */
 .living-patch { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
 .loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--on-bg); }
+.loading-failed { display: grid; justify-items: center; gap: 14px; padding: 24px; text-align: center; font-weight: 700; }
 .spool { animation: spin 1.4s linear infinite; }
 
 /* ---------- Motion ---------- */
@@ -1391,6 +1448,7 @@ p, h1, h2 { margin: 0; }
   .sheet.is-wall > .lb-list-wrap { grid-column: 2; grid-row: 1 / span 4; margin: 0; min-height: 0; }
   /* Share: card left, actions right. */
   .sheet.is-share > .share-actions { grid-column: 2; grid-row: 1 / span 3; align-self: center; margin: 0; }
+  .sheet.is-share > .share-image { margin: 0; width: min(100%, 52vh); }
   /* Settings: switches left, buttons right. */
   .sheet.is-settings > .settings-list { margin: 0; grid-row: 2 / span 3; }
   .sheet.is-settings > .btn { grid-column: 2; }

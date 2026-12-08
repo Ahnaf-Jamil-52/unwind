@@ -44,13 +44,20 @@ export type PublicKnot = {
   songSeconds: number;
   /** The knot's own identity. Ink, cream and the logo stay constant across knots. */
   palette?: KnotPalette;
+  /**
+   * The closed parts of the drawing as pin ids (no positions). A part fills with satin once every
+   * pin around it is sewn, so the picture paints itself as you go and early guesses become fair.
+   */
+  regions?: KnotRegion[];
 };
+
+export type KnotRegion = { nodes: number[]; color: ThreadColor; angle: number };
 
 /** Revealed only after a solve. */
 export type KnotReveal = {
   answer: string;
   home: Pt[];
-  regions: { nodes: number[]; color: ThreadColor; angle: number }[];
+  regions: KnotRegion[];
   dots: { x: number; y: number; r: number; color: ThreadColor }[];
   /** How the finished patch comes alive after the reveal. */
   motion?: 'swim' | 'fly' | 'float' | 'soar';
@@ -62,6 +69,8 @@ export type AttemptSummary = {
   mode: 'ranked' | 'calm';
   solved: boolean;
   score: ScoreBreakdown | null;
+  /** The answer was shown in an untimed round, so this knot can no longer be played ranked. */
+  seen?: boolean;
 };
 
 export type InitResponse = {
@@ -97,7 +106,17 @@ export type InitResponse = {
 };
 
 export type StartRequest = { knotId: string; mode: 'ranked' | 'calm' };
-export type StartResponse = { startToken: string; serverTime: number; hearts: number };
+export type StartResponse = {
+  startToken: string;
+  serverTime: number;
+  hearts: number;
+  /** The mode the server gave this round (ranked asks can become untimed, for example if already played). */
+  mode?: 'ranked' | 'calm';
+  /** Resuming a ranked round: the progress when it was called, if it was. */
+  calledAtP?: number | null;
+  /** Resuming a ranked round: time already on the clock, in ms, so a reload does not reset it. */
+  clockMs?: number;
+};
 
 export type MoveBatchRequest = { startToken: string; layout: Pt[]; movesSoFar: number };
 export type MoveBatchResponse = {
@@ -138,6 +157,11 @@ export type SolveRequest = {
   moves: number;
   finishedInTime: boolean;
   releaseBeatOffsetMs: number | null;
+  /**
+   * Time on the clock in ms: from the first pin touch, without the time a menu was open or the app
+   * was hidden. The server accepts it only if it fits the wall clock and the moves made.
+   */
+  activeMs?: number;
 };
 
 export type GolfLabel = 'eagle' | 'birdie' | 'par' | 'bogey' | 'double bogey';
@@ -176,7 +200,23 @@ export type SolveResponse = {
   topWrongGuess: { guess: string; count: number } | null;
 };
 
-export type ShareResponse = { ok: boolean; text: string };
+export type ShareRequest = {
+  knotId: string;
+  /** Attach the result card picture to the comment (falls back to text if images are not allowed). */
+  image?: boolean;
+};
+export type ShareResponse = {
+  ok: boolean;
+  text: string;
+  /** The comment carries the picture (false: text only, with a link to the picture when there is one). */
+  withImage: boolean;
+  /** Already shared this knot: nothing new was posted. */
+  already?: boolean;
+};
+/** The spoiler-free result card as a PNG data URL, for the preview in the share sheet. */
+export type ShareCardResponse = { dataUrl: string };
+/** The result card uploaded to Reddit (i.redd.it), to open and save. */
+export type ShareImageResponse = { url: string };
 
 // ---------- Leaderboards and friends ----------
 
@@ -321,3 +361,4 @@ export type ModDecisionResponse = { ok: boolean; knotId?: string };
 /** GET /api/mod/makers and POST /api/mod/makers { username, add } (mods only) */
 export type MakersResponse = { makers: { username: string; approvedAt: string; knots: number }[] };
 export type MakerRequest = { username: string; add: boolean };
+

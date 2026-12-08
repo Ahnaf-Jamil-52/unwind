@@ -206,3 +206,11 @@ export const UpvoteIcon = ({ size = 20, filled = false }: Ic & { filled?: boolea
     <path d="M12 4.5 4.5 12.5H9v7h6v-7h4.5Z" fill={filled ? 'currentColor' : 'none'} />
   </Line>
 );
+
+/** A pin head with a cross stitch: pins sewn home. */
+export const PinIcon = ({ size = 20 }: Ic) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+    <circle cx="12" cy="12" r="6.5" />
+    <path d="M8.6 8.6 L15.4 15.4 M15.4 8.6 L8.6 15.4" strokeWidth="1.8" />
+  </svg>
+);

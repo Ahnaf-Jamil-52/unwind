@@ -1,0 +1,58 @@
+/// <reference types="node" />
+// Every drawing in the daily queue must be playable and fair.
+// Run with `npm run test:unit`.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { countCrossings, LOCK } from './geometry';
+import { SEED_KNOTS } from './knots';
+import { scrambleKnot } from './scramble';
+
+const outlineOf = (k: (typeof SEED_KNOTS)[number]) => k.edges.filter((_, i) => k.edgeKinds[i] === 'outline');
+
+void test('the daily queue is the eleven hand-made drawings', () => {
+  assert.equal(SEED_KNOTS.length, 11);
+});
+
+void test('ids, numbers and answers are unique', () => {
+  const ids = new Set(SEED_KNOTS.map((k) => k.id));
+  assert.equal(ids.size, SEED_KNOTS.length, 'duplicate id');
+  const answers = new Set(SEED_KNOTS.map((k) => k.answer));
+  assert.equal(answers.size, SEED_KNOTS.length, 'duplicate answer');
+  SEED_KNOTS.forEach((k, i) => assert.equal(k.number, i + 1, `${k.id} is numbered ${k.number}`));
+});
+
+/** Hand-made knots may use the whole board (pins are clamped at 0.455). */
+void test('every drawing sits inside the playable disc, untangled', () => {
+  for (const k of SEED_KNOTS) {
+    const limit = 0.455;
+    for (const p of k.home) {
+      const r = Math.hypot(p.x - 0.5, p.y - 0.5);
+      assert.ok(r <= limit, `${k.answer} reaches ${r.toFixed(3)} from the centre`);
+    }
+    assert.equal(countCrossings(k.home, k.edges), 0, `${k.answer} crosses itself when solved`);
+  }
+});
+
+void test('answers are accepted and anchors are set', () => {
+  for (const k of SEED_KNOTS) {
+    assert.ok(k.aliases.includes(k.answer), `${k.answer} is not among its own aliases`);
+    assert.ok(k.anchors.length >= 1 && k.anchors.length <= 3, `${k.answer} has ${k.anchors.length} anchors`);
+    // A drawing with a closed loop has an area to embroider; an open line (a question mark) may not.
+    const closed = outlineOf(k).length >= k.home.length;
+    if (closed) assert.ok(k.regions.length >= 1, `${k.answer} has a loop but no regions to fill`);
+  }
+});
+
+void test('every drawing scrambles into a fair tangle', () => {
+  for (const k of SEED_KNOTS) {
+    const s = scrambleKnot(k, k.seed, [20, 28]);
+    const crossings = countCrossings(s, k.edges);
+    assert.ok(crossings >= 6, `${k.answer} starts with only ${crossings} crossings`);
+    k.home.forEach((h, i) => {
+      if (k.anchors.includes(i)) return;
+      const p = s[i]!;
+      assert.ok(Math.hypot(p.x - h.x, p.y - h.y) > LOCK, `${k.answer}: pin ${i} starts already home`);
+    });
+  }
+});

@@ -28,6 +28,9 @@ import type {
   InitResponse,
   MoveBatchRequest,
   MoveBatchResponse,
+  ShareCardResponse,
+  ShareImageResponse,
+  ShareRequest,
   ShareResponse,
   SolveRequest,
   SolveResponse,
@@ -44,7 +47,12 @@ export type UnwindApi = {
   peek(req: PeekRequest): Promise<PeekResponse>;
   guess(req: GuessRequest): Promise<GuessResponse>;
   solve(req: SolveRequest): Promise<SolveResponse>;
-  share(knotId: string): Promise<ShareResponse>;
+  /** Post the spoiler-free result as a comment (with the result card picture when image is true). */
+  share(req: ShareRequest): Promise<ShareResponse>;
+  /** The result card as a data URL, for the preview. */
+  shareCard(knotId: string): Promise<ShareCardResponse>;
+  /** The result card uploaded to Reddit, to open and save. */
+  uploadShareCard(knotId: string): Promise<ShareImageResponse>;
   leaderboard(req: LeaderboardRequest): Promise<LeaderboardResponse>;
   setFriend(req: FriendRequest): Promise<FriendResponse>;
   /** Approved community knots, and loading one to play. */
@@ -91,7 +99,9 @@ const serverApi: UnwindApi = {
   peek: (req) => json<PeekResponse>('/api/attempt/peek', req),
   guess: (req) => json<GuessResponse>('/api/guess', req),
   solve: (req) => json<SolveResponse>('/api/attempt/solve', req),
-  share: (knotId) => json<ShareResponse>('/api/share', { knotId }),
+  share: (req) => json<ShareResponse>('/api/share', req),
+  shareCard: (knotId) => json<ShareCardResponse>(`/api/share-card/${encodeURIComponent(knotId)}`),
+  uploadShareCard: (knotId) => json<ShareImageResponse>(`/api/share-card/${encodeURIComponent(knotId)}/upload`, {}),
   leaderboard: (req) =>
     json<LeaderboardResponse>(`/api/leaderboard/${encodeURIComponent(req.knotId)}?scope=${req.scope}&period=${req.period}`),
   setFriend: (req) => json<FriendResponse>('/api/friends', req),

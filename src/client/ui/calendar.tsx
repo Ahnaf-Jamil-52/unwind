@@ -5,7 +5,7 @@ import type { ArchiveDay, ArchiveResponse, CommunityResponse } from '../../share
 import { Silhouette } from './panels';
 import { Pager, useFitRows } from './fit';
 import type { UnwindApi } from '../net/api';
-import { formatDate } from './format';
+import { byName, formatDate } from './format';
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from './icons';
 import { Mascot } from './Mascot';
 
@@ -72,11 +72,7 @@ const Sky = ({ data }: { data: ArchiveResponse }) => {
         {solved.map((d, n) => {
           const c = d.constellation!;
           return (
-            <figure
-              key={d.date}
-              className="sky-star"
-              style={{ animationDelay: `${n * 60}ms` }}
-            >
+            <figure key={d.date} className="sky-star">
               <svg viewBox="0 0 1 1" aria-hidden="true">
                 {c.lines.map(([a, b], i) => (
                   <line
@@ -88,12 +84,16 @@ const Sky = ({ data }: { data: ArchiveResponse }) => {
                   />
                 ))}
                 {c.stars.map((p, i) => (
+                  <circle key={`h${i}`} className="halo" cx={p.x} cy={p.y} r={i % 3 === 0 ? 0.06 : 0.045} />
+                ))}
+                {c.stars.map((p, i) => (
                   <circle
                     key={i}
+                    className={(i + n) % 4 === 0 ? 'is-twinkle' : undefined}
                     cx={p.x}
                     cy={p.y}
                     r={i % 3 === 0 ? 0.026 : 0.018}
-                    style={{ animationDelay: `${((i * 37) % 23) / 10}s` }}
+                    style={(i + n) % 4 === 0 ? { animationDelay: `${((i * 37 + n * 11) % 29) / 10}s` } : undefined}
                   />
                 ))}
               </svg>
@@ -144,7 +144,7 @@ const CommunityList = ({ api, busy, onPick }: { api: UnwindApi; busy: boolean; o
             <li key={k.knotId} className="community-row" style={{ animationDelay: `${i * 40}ms` }}>
               <Silhouette shapes={k.silhouette} />
               <span className="community-text">
-                <b>u/{k.creator}</b>
+                <b>{byName(k.creator)}</b>
                 <small>
                   {k.solvers.toLocaleString('en-US')} solved <span aria-hidden="true">/</span> {k.upvotes.toLocaleString('en-US')} upvotes
                 </small>
@@ -377,7 +377,7 @@ export const CalendarSheet = ({
                   <b>Knot No. {pick.number}</b>
                   <small>
                     {isToday ? 'Today' : formatDate(pick.date)}{' '}
-                    <span aria-hidden="true">/</span> u/{pick.creator}
+                    <span aria-hidden="true">/</span> {byName(pick.creator)}
                   </small>
                   <small>{statusText(pick)}</small>
                 </div>

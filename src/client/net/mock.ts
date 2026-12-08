@@ -18,98 +18,24 @@ import type {
   SolveResponse,
   StartResponse,
 } from '../../shared/api';
-import { countCrossings, type Pt } from '../../shared/geometry';
-import { LOCK } from '../game/engine';
+import { countCrossings, LOCK, type Pt } from '../../shared/geometry';
+import { mulberry32, scrambleKnot, simplify, songSecondsFor } from '../../shared/scramble';
 import { acceptPolish, suggestWords, tidyDrawing } from '../../shared/maker';
+import { GUESSES, guessPoints, inTimePoints, parFor, parPoints } from '../../shared/scoring';
 import { SEED_KNOTS, type SeedKnot } from '../content/knots';
+
+export { scrambleKnot };
 import type { UnwindApi } from './api';
 
-const mulberry32 = (seed: number) => {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-};
-
 /**
- * Pins on a circle, starting from their angular order around the drawing (almost untangled),
- * then random swaps until the crossing count lands in the target band (plan.md section 4.9).
+ * True only in the local preview (npm run dev:ui). On Reddit this module runs just the tutorial and
+ * the maker's test round, offline; release builds drop the made-up preview content below, and the
+ * preview's URL switches do nothing there.
  */
-export const scrambleKnot = (knot: SeedKnot, seed: number, band: [number, number] = [34, 52]): Pt[] => {
-  const r = mulberry32(seed);
-  const anchors = new Set(knot.anchors);
-  const free = knot.home.map((_, i) => i).filter((i) => !anchors.has(i));
-  const n = free.length;
-  const order = free
-    .map((i) => ({ i, a: Math.atan2(knot.home[i]!.y - 0.5, knot.home[i]!.x - 0.5) }))
-    .sort((a, b) => a.a - b.a)
-    .map((o) => o.i);
-  const place = (ord: number[]): Pt[] => {
-    const out: Pt[] = knot.home.map((p) => ({ ...p }));
-    ord.forEach((id, k) => {
-      const ang = (k / n) * Math.PI * 2 - Math.PI / 2;
-      const wobble = ((id * 9301 + seed) % 100) / 100 - 0.5;
-      out[id] = { x: 0.5 + Math.cos(ang) * (0.33 + wobble * 0.03), y: 0.5 + Math.sin(ang) * (0.33 + wobble * 0.03) };
-    });
-    return out;
-  };
-  let layout = place(order);
-  let count = countCrossings(layout, knot.edges);
-  for (let step = 0; step < 400 && count < band[0]; step++) {
-    const i = Math.floor(r() * n);
-    const j = Math.floor(r() * n);
-    if (order[i] === undefined || order[j] === undefined) continue;
-    if (i === j) continue;
-    [order[i], order[j]] = [order[j]!, order[i]!];
-    const next = place(order);
-    const c = countCrossings(next, knot.edges);
-    if (c > band[1]) {
-      [order[i], order[j]] = [order[j]!, order[i]!];
-      continue;
-    }
-    layout = next;
-    count = c;
-  }
-  // No movable pin may start near its home: it would sew itself in before the player touches it.
-  free.forEach((id) => {
-    const h = knot.home[id]!;
-    for (let k = 0; k < 6 && Math.hypot(layout[id]!.x - h.x, layout[id]!.y - h.y) < 0.14; k++) {
-      const p = layout[id]!;
-      const a = Math.atan2(p.y - 0.5, p.x - 0.5) + Math.PI / 3;
-      const r = Math.hypot(p.x - 0.5, p.y - 0.5) || 0.33;
-      layout[id] = { x: 0.5 + Math.cos(a) * r, y: 0.5 + Math.sin(a) * r };
-    }
-  });
-  return layout;
-};
-
-/** Drop the least important vertices until every remaining one matters more than tol (Visvalingam). */
-const simplify = (pts: Pt[], tol: number): Pt[] => {
-  const out = pts.slice();
-  const area = (a: Pt, b: Pt, c: Pt) => Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
-  while (out.length > 4) {
-    let best = -1;
-    let bestA = Infinity;
-    for (let i = 0; i < out.length; i++) {
-      const a = area(out[(i - 1 + out.length) % out.length]!, out[i]!, out[(i + 1) % out.length]!);
-      if (a < bestA) {
-        bestA = a;
-        best = i;
-      }
-    }
-    if (bestA > tol * tol) break;
-    out.splice(best, 1);
-  }
-  return out;
-};
-
+const PREVIEW = import.meta.env.DEV || import.meta.env.VITE_UNWIND_MOCK === '1';
 
 /** Preview wrong guesses per knot, most common first. Real ones come from players (section 4.11). */
-const WALL_GUESSES: Record<string, string[]> = {
+const WALL_GUESSES: Record<string, string[]> = !PREVIEW ? {} : {
   k_whale: ['submarine', 'a big bean', 'my cat after dinner', 'cloud', 'shoe', 'blimp'],
   k_bird: ['paper plane', 'airplane', 'boomerang', 'pizza slice', 'origami', 'a kite'],
   k_cat: ['owl', 'fox', 'batman', 'a crown', 'house with ears', 'bear'],
@@ -120,14 +46,14 @@ const WALL_GUESSES: Record<string, string[]> = {
 /** Preview crowd: when today's players called it, in 10% bands (a soft hump around 40 to 50%). */
 const HISTOGRAM = [0.02, 0.05, 0.09, 0.15, 0.2, 0.18, 0.13, 0.09, 0.06, 0.03];
 
-// Fake players for the local leaderboard preview.
-const PLAYERS = [
+// Made-up players for the local leaderboard preview (never in release builds).
+const PLAYERS = !PREVIEW ? [] : [
   'quiet_tidepool', 'paper_kite', 'mitten_fields', 'harbor_lights', 'orbit_doodles', 'mossy_lantern', 'loose_thread',
   'button_jar', 'tide_pool_tom', 'skein_queen', 'night_owl_knits', 'purl_jam', 'cobalt_moth', 'saltwater_sam',
   'linen_and_ink', 'gentle_gale', 'knotty_ned', 'pinwheel_pia', 'velvet_fox', 'spool_and_spark', 'driftwood_dee',
   'marigold_mo', 'tangle_tamer', 'soft_static', 'hem_and_haw',
 ];
-const COMMUNITY = new Set(['loose_thread', 'button_jar', 'skein_queen', 'purl_jam', 'linen_and_ink', 'knotty_ned', 'tangle_tamer', 'hem_and_haw', 'spool_and_spark', 'velvet_fox']);
+const COMMUNITY = new Set(!PREVIEW ? [] : ['loose_thread', 'button_jar', 'skein_queen', 'purl_jam', 'linen_and_ink', 'knotty_ned', 'tangle_tamer', 'hem_and_haw', 'spool_and_spark', 'velvet_fox']);
 const FRIENDS_KEY = 'unwind-mock-friends';
 
 const normalise = (s: string): string =>
@@ -168,7 +94,7 @@ const ARCHIVE_DAYS = 14;
 const DAY_MS = 86400000;
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-const mockParams = () => (typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams());
+const mockParams = () => (PREVIEW && typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams());
 
 /** Today's seed: ?knot=1..5 for testing, otherwise rotate by UTC day. */
 const todaySeedIndex = () => {
@@ -221,7 +147,7 @@ const MOD_DECIDED = 'unwind-mock-mod-decided';
 const MAKERS_KEY = 'unwind-mock-makers';
 const makersList = () => {
   const names = JSON.parse(localStorage.getItem(MAKERS_KEY) ?? 'null') as string[] | null;
-  return (names ?? ['loose_thread', 'skein_queen', 'tangle_tamer', 'you']).map((username, i) => ({
+  return (names ?? (PREVIEW ? ['loose_thread', 'skein_queen', 'tangle_tamer', 'you'] : [])).map((username, i) => ({
     username,
     approvedAt: isoDay(Date.now() - (i + 2) * DAY_MS),
     knots: (username.length * 3) % 5,
@@ -229,7 +155,7 @@ const makersList = () => {
 };
 /** Two believable submissions so the queue is never empty in the preview. */
 const samplePending = (): PendingKnot[] =>
-  [SEED_KNOTS[6]!, SEED_KNOTS[9]!].map((k, i) => ({
+  !PREVIEW ? [] : [SEED_KNOTS[6]!, SEED_KNOTS[9]!].map((k, i) => ({
     id: `sample_${k.id}`,
     creator: i === 0 ? 'tangle_tamer' : 'hem_and_haw',
     submittedAt: new Date(Date.now() - (i + 1) * 3.6e6).toISOString(),
@@ -246,7 +172,7 @@ const samplePending = (): PendingKnot[] =>
   }));
 
 // ---------- Community preview ----------
-const COMMUNITY_MAKERS = ['loose_thread', 'skein_queen', 'tangle_tamer', 'hem_and_haw', 'linen_and_ink', 'velvet_fox', 'spool_and_spark'];
+const COMMUNITY_MAKERS = !PREVIEW ? [] : ['loose_thread', 'skein_queen', 'tangle_tamer', 'hem_and_haw', 'linen_and_ink', 'velvet_fox', 'spool_and_spark'];
 /** Preview community knots reuse the seed drawings under community makers' names. */
 const communitySeeds = () =>
   SEED_KNOTS.slice(0, COMMUNITY_MAKERS.length).map((k, i) => ({ ...k, id: `c_${k.id}`, number: 0, creator: COMMUNITY_MAKERS[(i * 3) % COMMUNITY_MAKERS.length]! }));
@@ -255,13 +181,33 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
   const params = mockParams();
   const today = todayUtc();
   const offset = date ? Math.min(ARCHIVE_DAYS - 1, Math.max(0, Math.round((Date.parse(today) - Date.parse(date)) / DAY_MS))) : 0;
-  const knot = override ? { ...override, date: today } : knotForOffset(offset);
+  const picked = override ? { ...override, date: today } : knotForOffset(offset);
+  // Same clock rule as the server: 45s plus 5s per pin to place.
+  const knot = { ...picked, songSeconds: songSecondsFor(picked) };
   const index = todaySeedIndex();
   const nextKnot = SEED_KNOTS[(index + 1) % SEED_KNOTS.length]!;
   const scrambled = scrambleKnot(knot, knot.seed, override?.id === 'k_tutorial' ? [3, 6] : undefined);
   const startCrossings = countCrossings(scrambled, knot.edges);
-  const par = Math.max(6, Math.round(knot.home.length * 0.75));
+  const par = parFor(knot);
   const STORE_KEY = `${STORE_KEY_BASE}-${knot.id}`;
+  const mockCard = async (): Promise<string> => {
+    const { resultCard } = await import('../../shared/resultCard');
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as { score?: ScoreBreakdown | null } | null;
+    const r = resultCard({ number: knot.number, community: source === 'community', scrambled, edges: knot.edges, score: saved?.score ?? null, subreddit: 'Unwindit' });
+    const canvas = document.createElement('canvas');
+    canvas.width = r.w;
+    canvas.height = r.h;
+    const g = canvas.getContext('2d')!;
+    const img = g.createImageData(r.w, r.h);
+    for (let i = 0, j = 0; i < r.rgb.length; i += 3, j += 4) {
+      img.data[j] = r.rgb[i]!;
+      img.data[j + 1] = r.rgb[i + 1]!;
+      img.data[j + 2] = r.rgb[i + 2]!;
+      img.data[j + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return canvas.toDataURL('image/png');
+  };
   const WALL_MINE = `unwind-mock-wall-mine-${knot.id}`;
   const WALL_VOTE = `unwind-mock-wall-vote-${knot.id}`;
   /** Preview wall: the knot's own funny wrong guesses with believable counts, plus yours. */
@@ -322,6 +268,10 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
   }
   let hearts = 3;
   let calledAtP: number | null = null;
+  // Preview checks: ?failsolve=N makes the next N saves fail (the game must retry); ?resume=1 starts
+  // as if reopening a ranked round that had a wrong guess, a call at 30% and 20 s on the clock.
+  let solveFailures = Number(params.get('failsolve') ?? 0);
+  const resumeDemo = params.get('resume') === '1';
   let mode: 'ranked' | 'calm' = 'ranked';
 
   // Progress for scoring = the larger of crossings removed and share of pins already home.
@@ -357,10 +307,10 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
           // Preview: you are a moderator unless ?mod=0.
           isMod: !guest && params.get('mod') !== '0',
         },
-        community: 'UnwindKnots',
+        community: 'Unwindit',
         isToday: offset === 0 && source === 'daily',
         source,
-        playingNow: 38,
+        playingNow: PREVIEW ? 38 : 1,
         knot: {
           id: knot.id,
           number: knot.number,
@@ -377,6 +327,7 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
           bpm: knot.bpm,
           songSeconds: knot.songSeconds,
           palette: knot.palette,
+          regions: knot.regions,
         },
         attempt,
         tomorrow: {
@@ -384,17 +335,22 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
           startsAt: tomorrow.toISOString(),
           silhouette: nextKnot.regions.map((reg) => simplify(reg.nodes.map((i) => nextKnot.home[i]!), 0.13)),
         },
-        todaySolvers: 1204,
+        todaySolvers: PREVIEW ? 1204 : 0,
       });
     },
     start: async (req): Promise<StartResponse> => {
       mode = req.mode;
       hearts = 3;
       calledAtP = null;
-      return delay({ startToken: `mock-${Date.now()}`, serverTime: Date.now(), hearts });
+      if (resumeDemo && req.mode === 'ranked') {
+        hearts = 2;
+        calledAtP = 0.3;
+        return delay({ startToken: `mock-${Date.now()}`, serverTime: Date.now(), hearts, mode: 'ranked', calledAtP, clockMs: 20_000 });
+      }
+      return delay({ startToken: `mock-${Date.now()}`, serverTime: Date.now(), hearts, mode: req.mode, calledAtP: null, clockMs: 0 });
     },
     moveBatch: async (req) => {
-      // Sew in pins dropped within LOCK of home, then cascade: a pin whose every neighbour is home follows.
+      // Sew in pins dropped within LOCK of home, then cascade: an end pin (one thread) follows its sewn neighbour.
       const home = new Set<number>(knot.anchors);
       const homes: { id: number; x: number; y: number }[] = [];
       req.layout.forEach((pt, id) => {
@@ -410,7 +366,7 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
         knot.home.forEach((h, id) => {
           if (home.has(id)) return;
           const nbrs = knot.edges.filter(([a, b]) => a === id || b === id).map(([a, b]) => (a === id ? b : a));
-          if (nbrs.length > 0 && nbrs.every((n) => home.has(n))) {
+          if (nbrs.length === 1 && home.has(nbrs[0]!)) {
             home.add(id);
             homes.push({ id, x: h.x, y: h.y });
             grew = true;
@@ -434,7 +390,7 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
       });
       if (hit) {
         calledAtP = p;
-        const points = mode === 'ranked' ? Math.round(600 * Math.pow(1 - p, 1.2)) : 0;
+        const points = mode === 'ranked' ? guessPoints(p, GUESSES - hearts) : 0;
         return delay({ result: 'correct', p, points, heartsLeft: hearts, answer: knot.answer });
       }
       if (knot.close.includes(g)) return delay({ result: 'close', p, points: 0, heartsLeft: hearts });
@@ -445,14 +401,19 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
       return delay({ result: 'wrong', p, points: 0, heartsLeft: hearts });
     },
     solve: async (req): Promise<SolveResponse> => {
+      if (solveFailures > 0) {
+        solveFailures -= 1;
+        await delay(null, 300);
+        throw new Error('preview: offline');
+      }
       const reveal = { answer: knot.answer, home: knot.home, regions: knot.regions, dots: knot.dots, motion: knot.motion, facing: knot.facing };
       if (mode === 'calm') {
-        return delay({ score: null, reveal, rank: null, percentile: null, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: 1205, streak: 5, newFlair: null, topWrongGuess: topWrong(), crowdHeat: heatFor() });
+        return delay({ score: null, reveal, rank: null, percentile: null, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: PREVIEW ? 1205 : 0, streak: 5, newFlair: null, topWrongGuess: topWrong(), crowdHeat: heatFor() });
       }
-      const guess = calledAtP === null ? 0 : Math.round(600 * Math.pow(1 - calledAtP, 1.2));
-      const untangle = req.finishedInTime ? 250 : 0;
-      const diff = par - req.moves;
-      const parPts = Math.max(0, Math.min(100, 50 + (diff > 0 ? diff * 15 : diff * 10)));
+      // Same rules as the server (src/shared/scoring.ts).
+      const guess = calledAtP === null ? 0 : guessPoints(calledAtP, GUESSES - hearts);
+      const untangle = inTimePoints(Boolean(req.finishedInTime), typeof req.activeMs === 'number' ? req.activeMs : knot.songSeconds * 1000, knot.songSeconds);
+      const parPts = parPoints(req.moves, par);
       const onBeat = req.releaseBeatOffsetMs !== null && Math.abs(req.releaseBeatOffsetMs) <= 120 ? 50 : 0;
       const score: ScoreBreakdown = {
         guess,
@@ -470,9 +431,12 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
       const percentile = Math.min(0.99, Math.max(0.05, score.total / 1000 + 0.15));
       // Preview: today's solve takes the streak from 4 to 5; pretend milestone 7 for the flair demo with ?flair=1.
       const newFlair = params.has('flair') ? '7 day streak' : null;
-      return delay({ score, reveal, rank: Math.max(1, Math.round((1 - percentile) * 1205)), percentile, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: 1205, streak: 5, newFlair, topWrongGuess: topWrong(), crowdHeat: heatFor() });
+      return delay({ score, reveal, rank: Math.max(1, Math.round((1 - percentile) * (PREVIEW ? 1205 : 1))), percentile, crowdAvgGuessP: 0.47, guessHistogram: HISTOGRAM, solvers: PREVIEW ? 1205 : 0, streak: 5, newFlair, topWrongGuess: topWrong(), crowdHeat: heatFor() });
     },
-    share: async () => delay({ ok: true, text: 'shared' }),
+    share: async () => delay({ ok: true, text: 'shared', withImage: true }),
+    // The preview draws the same card as the server (src/shared/resultCard.ts) onto a canvas.
+    shareCard: async () => delay({ dataUrl: await mockCard() }),
+    uploadShareCard: async () => delay({ url: await mockCard() }),
     leaderboard: async (req): Promise<LeaderboardResponse> => {
       const friends = new Set<string>(JSON.parse(localStorage.getItem(FRIENDS_KEY) ?? '[]') as string[]);
       const r = mulberry32(knot.seed + (req.period === 'all' ? 99 : 0));
@@ -515,7 +479,7 @@ export const createMockApi = (date?: string, override?: SeedKnot, source: 'daily
       }));
       const me = entries.find((e) => e.isMe) ?? null;
       const scale = req.scope === 'everyone' ? 48 : req.scope === 'community' ? 6 : 1;
-      return delay({ entries: entries.slice(0, 20), me, total: req.scope === 'friends' ? entries.length : entries.length * scale, community: 'UnwindKnots' });
+      return delay({ entries: entries.slice(0, 20), me, total: req.scope === 'friends' ? entries.length : entries.length * scale, community: 'Unwindit' });
     },
     archive: async (): Promise<ArchiveResponse> => {
       const days: ArchiveDay[] = [];

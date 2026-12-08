@@ -1,11 +1,11 @@
 // Game state and rules for one knot. Rendering and sound subscribe to its events.
 // Rules (revised 2026-12-06, plan.md 4.5c): every pin has one true home. Dragging shows warmth as you
 // near it; dropping close sews it in for good; after a few misses its target flashes; a pin whose
-// neighbours are all sewn glides home by itself. The knot is solved when every pin is home, so the
+// neighbour is sewn glides home if it is an end pin (one thread). The knot is solved when every pin is home, so the
 // finished picture always matches the drawing.
 
-import type { EdgeKind, Imprint, KnotReveal, MoveRecord, PublicKnot } from '../../shared/api';
-import { analyzeCrossings, crossPoint, type CrossingInfo, type Edge, type Pt } from '../../shared/geometry';
+import type { EdgeKind, Imprint, KnotRegion, KnotReveal, MoveRecord, PublicKnot } from '../../shared/api';
+import { analyzeCrossings, crossPoint, LOCK, type CrossingInfo, type Edge, type Pt } from '../../shared/geometry';
 
 export type Phase = 'intro' | 'play' | 'reveal' | 'done';
 
@@ -23,6 +23,8 @@ export type GameEvent =
   | { type: 'hot'; id: number }
   /** Rescue: after a few misses the pin's target briefly shows. */
   | { type: 'hint'; id: number }
+  /** Every pin around a closed part of the drawing is sewn: it fills with satin. */
+  | { type: 'shape'; index: number; filled: number; total: number }
   | { type: 'solved' };
 
 export type Fx =
@@ -36,9 +38,14 @@ export type Fx =
 export const BOARD_LIMIT = 0.455;
 const SETTLE = 0.006;
 /** A pin dropped this close to its true place is pulled in and sewn (locked). Same radius on the server. */
-export const LOCK = 0.075;
-/** Warmth fades to zero this far beyond the lock radius. */
-const WARM_RANGE = 0.32;
+export { LOCK };
+/**
+ * Warmth fades to zero this far beyond the lock radius. It spans the whole board (about 0.91 across),
+ * so a pin always answers hot or cold wherever it is picked up (revised 2026-12-07: no dead zone).
+ */
+const WARM_RANGE = 0.82;
+/** How quickly a touch-dragged pin rises above the finger (share of the gap closed per move event). */
+const LIFT_EASE = 0.3;
 /** Misses on one pin before its target is shown briefly. */
 const RESCUE_AFTER = 3;
 
@@ -47,6 +54,10 @@ export class KnotGame {
   readonly edges: Edge[];
   readonly edgeKinds: EdgeKind[];
   readonly anchors: Set<number>;
+  /** Closed parts of the drawing; each fills once every pin around it is sewn. */
+  readonly regions: KnotRegion[];
+  /** When each region filled (ms), or null while it is still open. */
+  shapeAt: (number | null)[];
   imprint: Imprint | null = null;
   imprintAt = 0;
   nodes: Pt[];
@@ -83,6 +94,8 @@ export class KnotGame {
   liftedAt: number | null = null;
   private dragStart: Pt | null = null;
   private grabOffset: Pt = { x: 0, y: 0 };
+  /** Where the grab offset is heading: straight above the finger on touch, so the finger never hides the pin. */
+  private liftTarget: Pt = { x: 0, y: 0 };
   private crossPoints = new Map<string, Pt>();
   private listeners = new Set<(e: GameEvent) => void>();
   private snapping = new Set<number>();
@@ -94,6 +107,8 @@ export class KnotGame {
     this.edges = knot.edges;
     this.edgeKinds = knot.edgeKinds ?? knot.edges.map(() => 'outline');
     this.anchors = new Set(knot.anchors ?? []);
+    this.regions = (knot.regions ?? []).filter((r) => r.nodes.length >= 3 && r.nodes.every((i) => i >= 0 && i < knot.scrambled.length));
+    this.shapeAt = this.regions.map(() => null);
     this.nodes = knot.scrambled.map((p) => ({ ...p }));
     this.homes = this.nodes.map(() => null);
     this.settled = this.nodes.map((_, i) => this.anchors.has(i));
@@ -168,6 +183,17 @@ export class KnotGame {
     if (created) this.emit({ type: 'created', at: created, count: this.crossing.count });
   }
 
+  /** Fill every closed part whose pins are all sewn (once each). */
+  private checkShapes(): void {
+    const now = performance.now();
+    const total = this.regions.length;
+    this.regions.forEach((r, k) => {
+      if (this.shapeAt[k] !== null || !r.nodes.every((i) => this.locked[i])) return;
+      this.shapeAt[k] = now;
+      this.emit({ type: 'shape', index: k, filled: this.shapeAt.filter((t) => t !== null).length, total });
+    });
+  }
+
   private checkSolved(): void {
     if (this.phase === 'play' && this.locked.every(Boolean)) this.emit({ type: 'solved' });
   }
@@ -200,17 +226,27 @@ export class KnotGame {
     });
   }
 
-  hitTest(p: Pt, radius: number): number {
+  /**
+   * The pin under a point. Free pins win over sewn ones within the radius, so a free pin resting
+   * next to (or on top of) a sewn pin can always be picked up.
+   */
+  hitTest(p: Pt, radius: number, preferFree = true): number {
     let best = -1;
     let bd = radius;
+    let free = -1;
+    let fd = radius;
     this.nodes.forEach((n, i) => {
       const d = Math.hypot(n.x - p.x, n.y - p.y);
       if (d < bd) {
         bd = d;
         best = i;
       }
+      if (!this.locked[i] && d < fd) {
+        fd = d;
+        free = i;
+      }
     });
-    return best;
+    return preferFree && free >= 0 ? free : best;
   }
 
   private clamp(p: Pt): Pt {
@@ -221,7 +257,8 @@ export class KnotGame {
     return { x: 0.5 + (dx / d) * BOARD_LIMIT, y: 0.5 + (dy / d) * BOARD_LIMIT };
   }
 
-  pointerDown(p: Pt, radius: number): boolean {
+  /** lift: on touch, how far (board units) the pin floats above the finger while dragged. */
+  pointerDown(p: Pt, radius: number, lift = 0): boolean {
     if (this.phase !== 'play') return false;
     const id = this.hitTest(p, radius);
     if (id < 0) return false;
@@ -238,12 +275,18 @@ export class KnotGame {
     }
     this.dragStart = { ...this.nodes[id]! };
     this.grabOffset = { x: this.nodes[id]!.x - p.x, y: this.nodes[id]!.y - p.y };
+    this.liftTarget = lift > 0 ? { x: 0, y: -lift } : { ...this.grabOffset };
     this.emit({ type: 'grab', id });
     return true;
   }
 
   pointerMove(p: Pt): void {
     if (this.drag < 0) return;
+    // Ease the offset toward its target: the pin rises smoothly instead of jumping.
+    this.grabOffset = {
+      x: this.grabOffset.x + (this.liftTarget.x - this.grabOffset.x) * LIFT_EASE,
+      y: this.grabOffset.y + (this.liftTarget.y - this.grabOffset.y) * LIFT_EASE,
+    };
     const next = this.clamp({ x: p.x + this.grabOffset.x, y: p.y + this.grabOffset.y });
     this.nodes[this.drag] = next;
     this.settled[this.drag] = false;
@@ -365,6 +408,7 @@ export class KnotGame {
     }
     if (moved) {
       this.recompute();
+      this.checkShapes();
       this.checkSolved();
     }
   }
